@@ -16,7 +16,7 @@ Then open http://localhost:8000. There is nothing to install or build (`npm star
 
 ## How it works
 
-- **Drill:** pick an opening in the top tabs, then one of its lines (43 in all), or let it surprise you. Your opponent follows the book; you find the replies. Coaching notes link to the moment in the video.
+- **Drill:** pick an opening in the top tabs, then one of its lines (44 in all), or let it surprise you. Your opponent follows the book; you find the replies. Coaching notes link to the moment in the video.
 - **Arrows:** green arrows show your next two moves in the current line, the second one gray. Turn them off to test yourself; runs with them on don't count toward learning a line.
 - **Ratings:** next to the rank, each non-book move is rated Brilliant, Great, Best, Excellent, Good, Tricky, Forced, Inaccuracy, Miss, Mistake or Blunder, based on how much winning chance it gives up. Brilliant means the engine's top move is also a sacrifice; Great means the only move that holds; Tricky means a second-choice move that baits a losing capture. These are our own rules (`js/rating.js`), so they won't always match chess.com.
 - **Quiz:** no arrows and one try per move, on one opening or all three. "Single moves" asks ten random positions; "Full line" has you play one whole line from memory, and a perfect run counts toward learning it. Both end with your score and what to practice.
