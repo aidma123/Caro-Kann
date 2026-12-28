@@ -1,11 +1,13 @@
 // Thin UCI wrapper around Stockfish running in a Web Worker. One search runs at a time.
 const MATE = 100000;
+export const ELO = { min: 400, engineMin: 1320, engineMax: 3190 };
+const gaussian = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
 
 export class Engine {
   constructor() {
-    const dir = new URL("../vendor/stockfish/", import.meta.url).href;
-    const wasm = encodeURIComponent(dir + "stockfish-19-lite-single.wasm");
-    this.worker = new Worker(`${dir}stockfish-19-lite-single.js#${wasm}`);
+    // index.svg carries the engine inside itself; otherwise load it from vendor/.
+    const file = ext => globalThis.EMBEDDED?.[ext] ?? new URL(`../vendor/stockfish/stockfish-19-lite-single.${ext}`, import.meta.url).href;
+    this.worker = new Worker(`${file("js")}#${encodeURIComponent(file("wasm"))}`);
     this.onLine = () => {};
     this.job = 0;
     this.queue = Promise.resolve();
@@ -54,16 +56,26 @@ export class Engine {
       if (+m[1] !== at) { at = +m[1]; rows = []; }
       const v = +m[4], mate = m[3] === "mate";
       rows[m[2] - 1] = { uci: m[6], mate: mate ? v : null, value: mate ? (v > 0 ? MATE - v : -MATE - v) : v };
-      if (+m[2] === count && rows.filter(Boolean).length === count) onDepth((result = { depth: at, moves: rows.slice() }).depth);
+      if (+m[2] === count && rows.filter(Boolean).length === count) onDepth(result = { depth: at, moves: rows.slice() });
     });
     return best && result;
   }
 
-  // Picks a move for White. elo = 0 means full strength.
-  async play(fen, elo) {
+  // Picks a move for White. Above ELO.engineMax it plays at full strength. Stockfish can't limit itself
+  // below ELO.engineMin, so there we misjudge every move by a random amount that grows as elo drops.
+  async play(fen, elo, count) {
+    if (elo < ELO.engineMin) {
+      const a = await this.analyse(fen, count, 6);
+      if (!a) return null;
+      // Fitted from test matches against Stockfish at 1320: 150 centipawns of error is about even.
+      const spread = 150 * Math.exp((ELO.engineMin - elo) / 750);
+      const guess = m => Math.max(-1000, Math.min(1000, m.value)) + spread * gaussian();
+      return a.moves.map(m => ({ uci: m.uci, v: guess(m) })).sort((x, y) => y.v - x.v)[0].uci;
+    }
+    const limit = elo <= ELO.engineMax;
     const best = await this.run([
-      `setoption name UCI_LimitStrength value ${elo > 0}`,
-      ...(elo ? [`setoption name UCI_Elo value ${elo}`] : []),
+      `setoption name UCI_LimitStrength value ${limit}`,
+      ...(limit ? [`setoption name UCI_Elo value ${elo}`] : []),
       "setoption name MultiPV value 1",
       `position fen ${fen}`,
       "go movetime 500",

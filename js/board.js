@@ -68,6 +68,7 @@ export class Board {
         b.dataset.p = code;
       }
       b.classList.toggle("last", s === last?.from || s === last?.to);
+      if (badge && last?.to === badge.sq && (s === last.from || s === last.to)) b.dataset.tone = badge.tone; else delete b.dataset.tone;
       b.classList.toggle("check", s === check);
       b.querySelector(".badge")?.remove();
       if (badge?.sq === s) b.insertAdjacentHTML("beforeend", `<b class="badge" data-tone="${badge.tone}">${badge.text}</b>`);

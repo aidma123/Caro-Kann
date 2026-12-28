@@ -4,59 +4,86 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Caro-Kann trainer</title>
-<meta name="claude:search" content="Chess opening trainer for the Caro-Kann Defense, played as Black on an interactive board in a dark navy and near-black design. The player drills lines taught in GothamChess and ChessPage1 videos, and Stockfish ranks each move against every legal move and rates it from brilliant to blunder. Also called an opening drill, repertoire trainer or move ranker.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap">
+<meta name="claude:search" content="Chess opening trainer for the Caro-Kann Defense, played as Black on a grey board in a dark desktop chess app layout modeled on En Croissant. The player drills lines taught in GothamChess and ChessPage1 videos; Stockfish ranks each move outside the book and rates it from brilliant to blunder. Also called an opening drill or repertoire trainer.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="sprite" hidden></div>
-<main>
-  <div id="stage">
-    <header>
-      <h1>Caro-Kann trainer</h1>
-      <p><strong id="linename">Surprise line</strong> <span id="status" role="status">Loading Stockfish…</span></p>
-    </header>
-    <div class="play">
-      <div class="boardwrap">
-        <div id="eval" aria-hidden="true"><div id="evalfill"></div></div>
-        <div id="board" role="group" aria-label="Chess board, Black at the bottom"></div>
-      </div>
-      <aside>
-        <div id="verdict" aria-live="polite"></div>
-        <div id="actions"></div>
-        <p id="coach"></p>
-        <ol id="top"></ol>
-        <p id="topnote" hidden></p>
-      </aside>
+<div id="app">
+  <nav id="rail" aria-label="Quick actions">
+    <button data-tab="practice" title="Practice" aria-label="Practice"><svg viewBox="0 0 24 24"><path d="M9 21h6M8 18h8M10 18l1-7h2l1 7M9 11h6"/><circle cx="12" cy="6.500" r="3.500"/></svg></button>
+    <button data-tab="lines" title="Lines" aria-label="Lines"><svg viewBox="0 0 24 24"><path d="M8 4h9l3 3v10H8zM16 20H4V8"/></svg></button>
+    <button data-tab="record" title="Your record" aria-label="Your record"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21v-1a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5v1"/></svg></button>
+    <button data-tab="settings" class="end" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+  </nav>
+  <header>
+    <h1>Caro-Kann trainer</h1>
+    <button id="surprise" title="New surprise line" aria-label="New surprise line"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </header>
+  <main>
+    <div class="boardwrap">
+      <div id="eval" aria-hidden="true"><div id="evalfill"></div><span id="evaltext"></span></div>
+      <div id="board" role="group" aria-label="Chess board, Black at the bottom"></div>
     </div>
-  </div>
-  <div class="below">
-    <section class="wide">
-      <div class="head"><h2>Pick a line</h2><button id="surprise" class="main">Surprise me</button></div>
-      <p>Surprise me favors lines you haven't finished cleanly. Three clean runs mark a line as learned.</p>
-      <div id="lines"></div>
-    </section>
-    <section><h2>This game</h2><ol id="sheet"></ol></section>
-    <section>
-      <h2>Your record</h2><div id="stats"></div>
-      <p>First tries only. Moves you asked to see don't count.</p>
-      <button id="reset">Reset progress</button>
-    </section>
-    <section>
-      <h2>Settings</h2>
-      <label class="check"><input type="checkbox" id="showbook"> Show the book move every turn</label>
-      <label for="depth">Ranking depth</label>
-      <select id="depth"><option value="10">Quick (10)</option><option value="13" selected>Standard (13)</option><option value="16">Deep (16)</option></select>
-      <label for="elo">White's strength after the book ends</label>
-      <select id="elo"><option value="1320">About 1320</option><option value="1600" selected>About 1600</option><option value="2000">About 2000</option><option value="0">Full Stockfish</option></select>
-    </section>
-    <section class="wide">
-      <h2>The videos behind the book</h2>
-      <ul id="sources"></ul>
-      <p>Coaching notes are paraphrased and link to the moment in the video. This is an independent study tool, not affiliated with either channel. Engine: Stockfish 19 lite (GPL-3.0). Pieces: Cburnett (CC BY-SA 3.0).</p>
-    </section>
-  </div>
-</main>
+    <div class="side">
+      <section class="panel" id="upper">
+        <div id="tabs" role="tablist">
+          <button role="tab" id="t-practice" data-tab="practice" aria-controls="p-practice">Practice</button>
+          <button role="tab" id="t-lines" data-tab="lines" aria-controls="p-lines">Lines</button>
+          <button role="tab" id="t-record" data-tab="record" aria-controls="p-record">Record</button>
+          <button role="tab" id="t-videos" data-tab="videos" aria-controls="p-videos">Videos</button>
+          <button role="tab" id="t-settings" data-tab="settings" aria-controls="p-settings">Settings</button>
+        </div>
+        <div class="page" id="p-practice" role="tabpanel" aria-labelledby="t-practice">
+          <div id="verdict" aria-live="polite"></div>
+          <p id="coach"></p>
+          <div id="actions"></div>
+          <div class="card" id="enginecard">
+            <div id="enginehead"></div>
+            <ol id="top"></ol>
+            <button id="more" hidden></button>
+          </div>
+          <div class="card pad">
+            <label for="elo">Opponent Elo <output id="elotext" for="elo">1600</output></label>
+            <input type="range" id="elo" min="400" max="3200" step="50" value="1600">
+            <p>Used once you play on past the book. Ratings always use full strength.</p>
+          </div>
+        </div>
+        <div class="page" id="p-lines" role="tabpanel" aria-labelledby="t-lines" hidden>
+          <p>The + button picks a surprise line, favoring ones you haven't finished cleanly. Three clean runs mark a line as learned.</p>
+          <div id="lines"></div>
+        </div>
+        <div class="page" id="p-record" role="tabpanel" aria-labelledby="t-record" hidden>
+          <div id="stats"></div>
+          <h2>Every rating</h2>
+          <ul id="levels"></ul>
+          <p>First tries only. Moves you asked to see don't count.</p>
+          <button id="reset">Reset progress</button>
+        </div>
+        <div class="page" id="p-videos" role="tabpanel" aria-labelledby="t-videos" hidden>
+          <h2>The videos behind the book</h2>
+          <ul id="sources"></ul>
+          <p>Coaching notes are paraphrased and link to the moment in the video. This is an independent study tool, not affiliated with either channel or with En Croissant, whose layout inspired it. Engine: Stockfish 19 lite (GPL-3.0). Pieces: Staunty by sadsnake1 (CC BY-NC-SA 4.0).</p>
+        </div>
+        <div class="page" id="p-settings" role="tabpanel" aria-labelledby="t-settings" hidden>
+          <label class="check"><input type="checkbox" id="showbook"> Show the book move every turn</label>
+          <label for="depth">Ranking depth</label>
+          <select id="depth"><option value="10">Quick (10)</option><option value="13" selected>Standard (13)</option><option value="16">Deep (16)</option></select>
+        </div>
+      </section>
+      <section class="panel" id="lower">
+        <div class="bar"><strong id="linename">Surprise line</strong><span id="status" role="status">Loading Stockfish…</span></div>
+        <div id="sheet"></div>
+      </section>
+      <div id="nav">
+        <button data-go="first" aria-label="First position"><svg viewBox="0 0 24 24"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg></button>
+        <button data-go="prev" aria-label="Previous move"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button data-go="next" aria-label="Next move"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button data-go="last" aria-label="Current position"><svg viewBox="0 0 24 24"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></svg></button>
+      </div>
+    </div>
+  </main>
+</div>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 // With --engine, also reports where Stockfish ranks each book move (slow).
 import { Chess } from "../vendor/chess.js";
 import { LINES, SOURCES, buildBook, positionKey } from "../js/book.js";
-import { judge } from "../js/rating.js";
+import { judge, setsTrap } from "../js/rating.js";
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 let bad = 0; const fail = m => { bad++; console.error("FAIL", m); };
@@ -28,6 +28,13 @@ expect("losing sacrifice", rate(FISCHER, [["g4e6", -300], ["c3b5", -310]], "g4e6
 expect("only good move", rate(OPEN, [["e7e5", 0], ["c7c6", -200]], "e7e5"), "Great");
 [[0, "Best"], [-10, "Excellent"], [-40, "Good"], [-80, "Inaccuracy"], [-160, "Mistake"], [-400, "Blunder"]].forEach(([v, want]) =>
   expect(`score ${v}`, rate(OPEN, v ? [["e7e5", 0], ["d7d5", 0], ["c7c6", v]] : [["c7c6", 0], ["e7e5", 0]], "c7c6"), want));
+
+expect("missed win", rate(OPEN, [["e7e5", 500], ["c7c6", 0]], "c7c6"), "Miss");
+expect("forced", rate("7k/8/8/8/8/8/6q1/7K b - - 0 1", [["g2g1", 0]], "g2g1"), "Forced");
+const SHILLING = ["r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3", "r1bqkbnr/pppp1ppp/8/4p3/2BnP3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"];
+const reply = (uci, value) => ({ uci, value, mate: null });
+expect("trap", setsTrap(...SHILLING, { moves: [reply("f3d4", 100), reply("f3e5", -150)] }), true);
+expect("no trap", setsTrap(...SHILLING, { moves: [reply("f3d4", 100), reply("f3e5", 90)] }), false);
 
 if (process.argv.includes("--engine")) {
   // One engine per CPU, each taking the next position from a shared queue.
