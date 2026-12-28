@@ -1,6 +1,5 @@
-:root{color-scheme:light dark;--stage:light-dark(#2558b8,#17366f);--on:#fff;--bg:light-dark(#fff,#10141c);--ink:light-dark(#12161f,#eef1f6);--soft:light-dark(#5a6272,#a5aebd);--line:light-dark(#d9dde5,#2c3443);
---card:light-dark(#fff,#1a212e);--hot:#ff6b4a;--hotink:#2a0b03;--top:light-dark(#1f56c4,#8db6ff);--ok:light-dark(#4b5568,#c0c8d6);--meh:light-dark(#a04a00,#ffb27a);--bad:light-dark(#c2210c,#ff8f7a);--l:#f4f6f1;--d:#7ea6df}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--stage:#0c1a33;--on:#e8ecf3;--bg:#07090d;--ink:#e3e7ee;--soft:#98a1b1;--line:#232a36;
+--card:#11161f;--hot:#ff6b4a;--hotink:#2a0b03;--top:#8db6ff;--ok:#c0c8d6;--meh:#ffb27a;--bad:#ff8f7a;--l:#b4c0d1;--d:#4f709f}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
@@ -18,8 +17,8 @@ button.main{background:var(--hot);border-color:var(--hot);color:var(--hotink)}
 #stage header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;margin-bottom:16px}
 .play{display:grid;grid-template-columns:minmax(0,min(640px,calc(100vh - 130px))) minmax(300px,1fr);gap:24px;align-items:start}
 .boardwrap{display:flex;gap:8px}
-#eval{width:12px;border-radius:4px;background:#f4f6f1;position:relative;overflow:hidden}
-#evalfill{position:absolute;inset:auto 0 0;background:#12161f;height:47%;transition:height .3s}
+#eval{width:12px;border-radius:4px;background:#b4c0d1;position:relative;overflow:hidden}
+#evalfill{position:absolute;inset:auto 0 0;background:#000;height:47%;transition:height .3s}
 #board{flex:1;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
 .sq{all:unset;position:relative;aspect-ratio:1;cursor:pointer;color:#12161f;box-sizing:border-box}
 .light{background:var(--l)}.dark{background:var(--d)}
@@ -40,7 +39,7 @@ aside{background:var(--card);color:var(--ink);border-radius:12px;padding:20px;di
 #actions{display:flex;flex-wrap:wrap;gap:8px}
 #coach{min-height:4.5em}
 #top li{display:grid;grid-template-columns:36px 64px 1fr auto;gap:8px;padding:5px 8px;border-radius:6px}
-#top li.mine{background:light-dark(#ffe1d9,#4a2a24)}#top em{font-style:normal;color:var(--soft);font-size:14px}
+#top li.mine{background:#43241d}#top em{font-style:normal;color:var(--soft);font-size:14px}
 #topnote,.below p,#sources span,small{color:var(--soft);font-size:14px}
 .below{padding:36px max(16px,4vw,calc((100vw - 1240px)/2)) 56px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px 32px}
 .wide{grid-column:1/-1}.head{display:flex;justify-content:space-between;align-items:center;gap:12px}.head h2{margin:0}
