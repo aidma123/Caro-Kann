@@ -92,7 +92,7 @@ label{display:flex;justify-content:space-between;align-items:baseline;font-weigh
   #app{height:auto;grid-template:44px auto/minmax(0,1fr)}#rail{display:none}
   main{grid-template-columns:minmax(0,1fr);padding:10px;gap:10px;overflow:visible}
   .boardwrap{width:100%;height:auto;gap:6px;max-width:620px;justify-self:center}#eval{width:18px}#evaltext{font-size:9px}#board{height:auto;flex:1}
-  .side{display:flex;flex-direction:column;height:auto}#upper{order:3}#nav{order:1}#lower{order:2}#sheet{max-height:120px}.page{overflow:visible}
+  .side{display:flex;flex-direction:column;height:auto}#upper{order:3}#nav{order:1}#lower{order:2}#sheet{max-height:120px}#actions:empty{display:none}.page{overflow:visible}
   #tabs button{padding:6px 8px;font-size:14px}header #openings button{padding:0 11px;font-size:14px}
   #top li{grid-template-columns:58px 24px 52px 1fr auto;gap:8px}
 }

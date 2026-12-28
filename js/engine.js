@@ -5,13 +5,17 @@ const gaussian = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 
 
 export class Engine {
   constructor() {
+    this.job = 0;
+    this.queue = Promise.resolve();
+    this.start();
+  }
+  start() {
+    this.worker?.terminate();
+    this.onLine = () => {};
     // index.svg carries the engine inside itself; otherwise load it from vendor/.
     const file = ext => globalThis.EMBEDDED?.[ext] ?? new URL(`../vendor/stockfish/stockfish-19-lite-single.${ext}`, import.meta.url).href;
     this.worker = new Worker(`${file("js")}#${encodeURIComponent(file("wasm"))}`);
-    this.onLine = () => {};
-    this.job = 0;
-    this.queue = Promise.resolve();
-    this.ready = new Promise((ok, no) => {
+    return this.ready = new Promise((ok, no) => {
       const timer = setTimeout(() => no(new Error("The engine took too long to start.")), 45000);
       this.worker.onerror = e => no(new Error(e.message || "The engine could not load."));
       this.worker.onmessage = ({ data }) => {
@@ -23,20 +27,37 @@ export class Engine {
     });
   }
   send(s) { this.worker.postMessage(s); }
+  stop() { this.send("stop"); this.stopping = true; this.quiet = 0; }
+  // Someone is waiting: settle for the depth reached after this many more seconds.
+  hurry(seconds) { this.left = seconds; }
 
   // Cancels whatever is running, then runs `cmds`. Resolves with the "bestmove" line, or null if superseded.
   run(cmds, onLine = () => {}) {
     const id = ++this.job;
-    if (this.busy) this.send("stop");
-    return this.queue = this.queue.then(async () => {
+    this.left = Infinity;
+    if (this.busy) this.stop();
+    return this.queue = this.queue.catch(() => {}).then(async () => {
       await this.ready;
       if (id !== this.job) return null;
       this.busy = true;
-      const best = await new Promise(done => {
-        this.onLine = s => s.startsWith("bestmove") ? done(s) : onLine(s);
-        cmds.forEach(c => this.send(c));
-      });
-      this.busy = false;
+      let watch;
+      const best = await new Promise((done, fail) => {
+        const go = () => {
+          this.quiet = 0; this.stopping = false;
+          this.onLine = s => { this.quiet = 0; s.startsWith("bestmove") ? done(s) : onLine(s); };
+          cmds.forEach(c => this.send(c));
+        };
+        go();
+        // Phones can kill or freeze a worker without an error. If it falls silent, start a new one and ask again.
+        watch = setInterval(() => {
+          if (--this.left <= 0 && !this.stopping) this.stop();
+          else if (++this.quiet > (this.stopping ? 3 : 17)) {
+            if (id !== this.job) { this.start().catch(() => {}); return done(null); }
+            this.quiet = -45; this.left = Math.max(this.left, 4);
+            this.start().then(go, fail);
+          }
+        }, 1000);
+      }).finally(() => { clearInterval(watch); this.busy = false; });
       return id === this.job ? best : null;
     });
   }

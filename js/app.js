@@ -29,6 +29,11 @@ const board = new Board($("board"), {
   canMove: () => phase === "you" && view === null,
   targets: s => chess.moves({ square: s, verbose: true }).map(m => m.to),
   onMove: (from, to, slide) => yourMove(from, to, slide),
+  // Touching one of your pieces gets you unstuck: back to the live position, and past a wrong book move.
+  wake: s => {
+    if (view !== null && phase !== "done") go(Infinity);
+    if (phase === "choose" && chess.get(s)?.color === me()) takeBack(true);
+  },
 });
 
 const opening = () => byId[G.line]?.opening ?? "caro";
@@ -110,8 +115,10 @@ async function yourMove(from, to, slide) {
     return theirTurn();
   }
   phase = "rating"; draw(slide);
-  const a = await analysis.catch(() => null);
-  if (t !== token || !a) return;
+  engine.hurry(+$("depth").value > 13 ? 12 : 4);
+  const a = await analysis.catch(() => null) ?? await engine.analyse(before.fen(), before.moves().length, 6).catch(engineFailed);
+  if (t !== token) return;
+  if (!a) return phase === "error" ? undefined : takeBack(true);
   showAll = false;
   const rate = uci => judge(a, uci, before.fen(), G.hist.at(-2)?.to), v = rate(mv.lan);
   if (canBeTricky(v.grade) && !chess.isGameOver()) {
@@ -269,6 +276,11 @@ function go(ply) {
   showAll = false;
   draw();
 }
+
+// On phones the buttons sit right under the board, so "Try again" is never off screen.
+const phone = matchMedia("(max-width:860px)");
+const place = () => phone.matches ? $("nav").before($("actions")) : $("coach").after($("actions"));
+phone.addEventListener("change", place); place();
 
 /* ---------- controls ---------- */
 const acts = {
