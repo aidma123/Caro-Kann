@@ -203,6 +203,30 @@ async function betterThan(uci, before) {
   return { san: before.move({ from: top.uci.slice(0, 2), to: top.uci.slice(2, 4), promotion: top.uci[4] }).san, by: top.value - mine.value };
 }
 
+// Stockfish's scores wobble a little from run to run, so a rating is worked out once and remembered:
+// the same move in the same position always gets the same answer.
+const ratings = new Map();
+async function rateMove(uci, before, options) {
+  const t = token, lastTo = G.hist.at(-2)?.to, key = [before.fen(), uci, lastTo, $("depth").value].join();
+  if (ratings.has(key)) return ratings.get(key);
+  engine.hurry(+$("depth").value > 13 ? 12 : 4);
+  const a = await analysis.catch(() => null) ?? await engine.analyse(before.fen(), before.moves().length, 6).catch(engineFailed);
+  if (t !== token || !a) return null;
+  const rate = m => judge(a, m, before.fen(), lastTo), v = rate(uci);
+  const after = new Chess(before.fen()); after.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  if (canBeTricky(v.grade) && !after.isGameOver()) {
+    const replies = await engine.analyse(after.fen(), after.moves().length, 10).catch(() => null);
+    if (t !== token) return null;
+    if (replies && setsTrap(before.fen(), after.fen(), replies)) v.grade = "Tricky";
+  }
+  v.top = a.moves.map((m, i) => {
+    const c = new Chess(before.fen()), { san } = c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] });
+    return { rank: i + 1, san, grade: m.uci === uci ? v.grade : rate(m.uci).grade, value: m.value, mate: m.mate, book: !!known(c) || options.some(e => e.san === san) };
+  });
+  ratings.set(key, v);
+  return v;
+}
+
 async function yourMove(from, to, slide) {
   const t = token, options = entries(), before = new Chess(chess.fen()), assisted = hinted;
   const mv = push({ from, to, promotion: "q" }), entry = options.find(e => e.san === mv.san), h = G.hist.at(-1);
@@ -233,21 +257,11 @@ async function yourMove(from, to, slide) {
     return theirTurn();
   }
   phase = "rating"; draw(slide);
-  engine.hurry(+$("depth").value > 13 ? 12 : 4);
-  const a = await analysis.catch(() => null) ?? await engine.analyse(before.fen(), before.moves().length, 6).catch(engineFailed);
+  const v = await rateMove(mv.lan, before, options);
   if (t !== token) return;
-  if (!a) return phase === "error" ? undefined : takeBack(true);
+  if (!v) return phase === "error" ? undefined : takeBack(true);
   showAll = false;
-  const rate = uci => judge(a, uci, before.fen(), G.hist.at(-2)?.to), v = rate(mv.lan);
-  if (canBeTricky(v.grade) && !chess.isGameOver()) {
-    const replies = await engine.analyse(chess.fen(), chess.moves().length, 10).catch(() => null);
-    if (t !== token) return;
-    if (replies && setsTrap(before.fen(), chess.fen(), replies)) v.grade = "Tricky";
-  }
-  const san = uci => new Chess(before.fen()).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
-  const named = uci => { const c = new Chess(before.fen()), s = c.move(san(uci)).san; return known(c) || options.some(e => e.san === s); };
-  h.v = { ...v, assisted, book: false, wanted: options.map(e => e.san),
-    top: a.moves.map((m, i) => ({ rank: i + 1, san: san(m.uci), grade: m.uci === mv.lan ? v.grade : rate(m.uci).grade, value: m.value, mate: m.mate, book: !!named(m.uci) })) };
+  h.v = { ...v, assisted, book: false, wanted: options.map(e => e.san) };
   if (!assisted && !repeatTry) {
     stats.moves++; if (v.rank === 1) stats.best++; if (v.rank <= 3) stats.top3++;
     if (v.loss !== null) { stats.loss += v.loss; stats.lossMoves++; }
