@@ -31,7 +31,7 @@ Then open http://localhost:8000. There is nothing to install or build (`npm star
 
 `js/book.js` holds the lines, notes and sources. They come from the transcripts of eight videos, plus the move lists published in the descriptions of four GothamChess videos. Notes are paraphrased. Some connecting moves are standard theory, notes without a video link are ours, and the ChessPage1 game lines are reconstructed from narration.
 
-The videos and engine sometimes disagree. The app does not flag this, since book moves are not ranked; `npm test -- --engine` lists them. The biggest gaps are 3...dxe4 4.f3 **e3**, the Bronstein-Larsen **5...gxf6**, and **9...b6** in the Panov.
+The videos and engine sometimes disagree. Book moves are not ranked, but the app says so when Stockfish likes another move at least 0.3 pawns more; `npm test -- --engine` lists them all. The biggest gaps are 3...dxe4 4.f3 **e3**, the Bronstein-Larsen **5...gxf6**, and **9...b6** in the Panov.
 
 `js/openings-data.js` holds the named openings, from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings). `tools/build-openings.mjs` rebuilds it and leaves out named blunders.
 

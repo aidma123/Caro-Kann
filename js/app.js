@@ -22,6 +22,7 @@ let chess = new Chess();
 let G = { line: null, surprise: true, hist: [], playOn: false, clean: true };
 let phase = "boot";          // you | rating | choose | answered (quiz) | theirs | done | boot | error
 let token = 0;               // bumped whenever the position is replaced, so stale async work is dropped
+let latest = null;           // the newest finished depth of the current analysis
 let analysis = null, depthNow = 0, hinted = false, repeatTry = false;
 let hintMove = null, side = "w";   // regular games: the engine's suggestion, and your last color choice
 let view = null, showAll = false;   // view: how many half-moves are shown while looking back, null when live
@@ -180,7 +181,8 @@ function yourTurn(slide) {
   }
   if (hinted || $("arrows").checked) G.clean = false;
   // Start scoring every legal move now, so the ranking is usually ready when you move.
-  analysis = engine.analyse(chess.fen(), chess.moves().length, +$("depth").value, a => { if (t === token) { depthNow = a.depth; bar(a.moves[0].value); status(); } });
+  const seen = latest = {};
+  analysis = engine.analyse(chess.fen(), chess.moves().length, +$("depth").value, a => { seen.a = a; if (t === token) { depthNow = a.depth; bar(a.moves[0].value); status(); } });
   analysis.catch(engineFailed);
   save(); draw(slide);
 }
@@ -191,12 +193,29 @@ function count(level) {
   store.set("stats", stats);
 }
 
+// Book moves aren't ranked, but say so when Stockfish clearly likes another move more.
+const PREFER = 30;   // centipawns
+async function betterThan(uci, before) {
+  const { a: quick } = latest, t = token, seen = latest;
+  if (!(quick?.depth >= 10)) await Promise.race([analysis.catch(() => null), wait(1500)]);
+  const a = seen.a, mine = a?.moves.find(m => m.uci === uci), top = a?.moves[0];
+  if (t !== token || !mine || a.depth < 8 || Math.abs(top.value) > 90000 || Math.abs(mine.value) > 90000 || top.value - mine.value < PREFER) return null;
+  return { san: before.move({ from: top.uci.slice(0, 2), to: top.uci.slice(2, 4), promotion: top.uci[4] }).san, by: top.value - mine.value };
+}
+
 async function yourMove(from, to, slide) {
   const t = token, options = entries(), before = new Chess(chess.fen()), assisted = hinted;
   const mv = push({ from, to, promotion: "q" }), entry = options.find(e => e.san === mv.san), h = G.hist.at(-1);
   const otherLine = entry && G.quiz?.full && mv.san !== G.quiz.answer.san;
+  const name = known(chess)?.name, isBook = entry || name;
+  let better;
+  if (isBook) {
+    phase = "theirs"; draw(slide); slide = false;
+    better = await betterThan(mv.lan, new Chess(before.fen()));
+    if (t !== token) return;
+  }
   if (entry && !otherLine) {   // book moves are named, not ranked
-    h.v = { book: true, assisted, note: entry.note, src: entry.src };
+    h.v = { book: true, better, assisted, note: entry.note, src: entry.src };
     if (!assisted && !repeatTry) count("Book");
     repeatTry = false;
     if (G.quiz) return answered("right");
@@ -205,9 +224,8 @@ async function yourMove(from, to, slide) {
     phase = "theirs"; save(); draw(slide);
     return theirTurn();
   }
-  const name = known(chess)?.name;
   if (name || otherLine) {   // a book move, though not one of this trainer's own lines
-    h.v = { book: true, assisted, name, wanted: options.map(e => e.san) };
+    h.v = { book: true, better, assisted, name, wanted: options.map(e => e.san) };
     if (!assisted && !repeatTry) count("Book");
     repeatTry = false;
     if (options.length) { G.clean = false; phase = "choose"; return draw(slide); }
@@ -346,6 +364,7 @@ function draw(slide) {
     else if (v.wanted?.length) coach = `<strong>The book plays ${v.wanted.map(fig).join(" or ")}.</strong> ` + (v.rank <= 3 ? "Yours is a sound move too, just not the one from the videos." : "");
     else coach = "No book move here. This one is all you.";
   }
+  if (!ended && !busy && isBook && v.better && !(q && phase === "you")) coach += `<br><span class="prefers">${icon("Best")} Stockfish prefers <strong>${fig(v.better.san)}</strong> by ${(v.better.by / 100).toFixed(2)} pawns.</span>`;
   $("coach").innerHTML = coach || (G.game ? "A full game from move one. Set Stockfish's strength with the Elo slider." : OPENINGS[opening()].tip);
   $("newgame").hidden = !G.game; $("newquiz").hidden = !q;
   if (q) for (const b of $("newquiz").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.of ? b.dataset.of === q.of : !!b.dataset.full === !!q.full); $("arrowbox").hidden = !!G.game || !!q;
