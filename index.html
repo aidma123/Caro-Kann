@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caro-Kann trainer</title>
+<meta name="claude:search" content="Chess opening trainer for the Caro-Kann Defense, played as Black on an interactive blue board. The player drills lines taught in GothamChess and ChessPage1 videos, and Stockfish ranks each move against every legal move. Also called an opening drill, repertoire trainer or move ranker.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="sprite" hidden></div>
+<main>
+  <div id="stage">
+    <header>
+      <h1>Caro-Kann trainer</h1>
+      <p><strong id="linename">Surprise line</strong> <span id="status" role="status">Loading Stockfish…</span></p>
+    </header>
+    <div class="play">
+      <div class="boardwrap">
+        <div id="eval" aria-hidden="true"><div id="evalfill"></div></div>
+        <div id="board" role="group" aria-label="Chess board, Black at the bottom"></div>
+      </div>
+      <aside>
+        <div id="verdict" aria-live="polite"></div>
+        <div id="actions"></div>
+        <p id="coach"></p>
+        <ol id="top"></ol>
+        <p id="topnote" hidden></p>
+      </aside>
+    </div>
+  </div>
+  <div class="below">
+    <section class="wide">
+      <div class="head"><h2>Pick a line</h2><button id="surprise" class="main">Surprise me</button></div>
+      <p>Surprise me favors lines you haven't finished cleanly. Three clean runs mark a line as learned.</p>
+      <div id="lines"></div>
+    </section>
+    <section><h2>This game</h2><ol id="sheet"></ol></section>
+    <section>
+      <h2>Your record</h2><div id="stats"></div>
+      <p>First tries only. Moves you asked to see don't count.</p>
+      <button id="reset">Reset progress</button>
+    </section>
+    <section>
+      <h2>Settings</h2>
+      <label class="check"><input type="checkbox" id="showbook"> Show the book move every turn</label>
+      <label for="depth">Ranking depth</label>
+      <select id="depth"><option value="10">Quick (10)</option><option value="13" selected>Standard (13)</option><option value="16">Deep (16)</option></select>
+      <label for="elo">White's strength after the book ends</label>
+      <select id="elo"><option value="1320">About 1320</option><option value="1600" selected>About 1600</option><option value="2000">About 2000</option><option value="0">Full Stockfish</option></select>
+    </section>
+    <section class="wide">
+      <h2>The videos behind the book</h2>
+      <ul id="sources"></ul>
+      <p>Coaching notes are paraphrased and link to the moment in the video. This is an independent study tool, not affiliated with either channel. Engine: Stockfish 19 lite (GPL-3.0). Pieces: Cburnett (CC BY-SA 3.0).</p>
+    </section>
+  </div>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
