@@ -98,6 +98,8 @@ label{display:flex;justify-content:space-between;align-items:baseline;font-weigh
 }
 @media(min-width:861px){#t-settings{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-#newgame{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#newgame span{color:var(--soft)}
+#newgame,#newquiz{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#newgame span,#newquiz span{color:var(--soft)}
 [hidden]{display:none!important}
-@media(max-width:400px){header #openings button{padding:0 8px;font-size:13px}}
+.missed{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+@media(max-width:480px){header #openings button{padding:0 8px;font-size:13px}#openings button span{display:none}}
+#newquiz [aria-pressed=true]{border-color:var(--blue);background:#1c7ed633}#newquiz .row{flex-basis:100%;height:0}
