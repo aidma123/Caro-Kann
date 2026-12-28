@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Caro-Kann trainer</title>
-<meta name="claude:search" content="Chess opening trainer for the Caro-Kann Defense, London System and King's Indian, played on a grey board in a dark desktop chess app layout modeled on En Croissant. The player drills lines taught in GothamChess and ChessPage1 videos with arrows showing the setup; Stockfish ranks each move outside the book and rates it from brilliant to blunder. Also called an opening drill or repertoire trainer.">
+<meta name="claude:search" content="Chess opening trainer for the Caro-Kann Defense, London System and King's Indian, played on a grey board in a dark desktop chess app layout modeled on En Croissant. The player drills lines taught in GothamChess and ChessPage1 videos with arrows for your next two moves; Stockfish ranks each move outside the book and rates it from brilliant to blunder. Also called an opening drill or repertoire trainer.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -39,7 +39,7 @@
           <div id="verdict" aria-live="polite"></div>
           <p id="coach"></p>
           <div id="actions"></div>
-          <label class="check"><input type="checkbox" id="arrows" checked> Show setup arrows</label>
+          <label class="check"><input type="checkbox" id="arrows" checked> Show my next two moves</label>
           <div class="card" id="enginecard">
             <div id="enginehead"></div>
             <ol id="top"></ol>
@@ -52,7 +52,7 @@
           </div>
         </div>
         <div class="page" id="p-lines" role="tabpanel" aria-labelledby="t-lines" hidden>
-          <p>The + button picks a surprise line, favoring ones you haven't finished cleanly. Three clean runs, with the setup arrows off, mark a line as learned.</p>
+          <p>The + button picks a surprise line, favoring ones you haven't finished cleanly. Three clean runs, with the arrows off, mark a line as learned.</p>
           <div id="lines"></div>
         </div>
         <div class="page" id="p-record" role="tabpanel" aria-labelledby="t-record" hidden>

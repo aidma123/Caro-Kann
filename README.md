@@ -17,7 +17,7 @@ Then open http://localhost:8000. There is nothing to install or build (`npm star
 ## How it works
 
 - **Drill:** pick an opening in the top tabs, then one of its lines (41 in all), or let it surprise you. Your opponent follows the book; you find the replies. Coaching notes link to the moment in the video.
-- **Setup arrows:** green arrows show where your pieces go in the current line. Turn them off to test yourself; runs with them on don't count toward learning a line.
+- **Arrows:** green arrows show your next two moves in the current line, the second one fainter. Turn them off to test yourself; runs with them on don't count toward learning a line.
 - **Ratings:** next to the rank, each non-book move is rated Brilliant, Great, Best, Excellent, Good, Tricky, Forced, Inaccuracy, Miss, Mistake or Blunder, based on how much winning chance it gives up. Brilliant means the engine's top move is also a sacrifice; Great means the only move that holds; Tricky means a second-choice move that baits a losing capture. These are our own rules (`js/rating.js`), so they won't always match chess.com.
 - **Off book:** you still get your ranking, then choose to try again or play on against Stockfish.
 - **Opponent Elo:** the slider goes from 400 to 3150 in steps of 50, then full strength. From 1320 up it is Stockfish's own Elo limit; below that we add random misjudgments, so treat those numbers as rough.
@@ -26,7 +26,7 @@ Then open http://localhost:8000. There is nothing to install or build (`npm star
 
 ## Where the book comes from
 
-`js/book.js` holds the lines, notes and sources. They come from the transcripts of eight videos (four per channel), plus the move lists published in the descriptions of four GothamChess videos. Notes are paraphrased. Some connecting moves are standard theory, notes without a video link are ours, and the ChessPage1 game lines are reconstructed from narration.
+`js/book.js` holds the lines, notes and sources. They come from the transcripts of eight videos, plus the move lists published in the descriptions of four GothamChess videos. Notes are paraphrased. Some connecting moves are standard theory, notes without a video link are ours, and the ChessPage1 game lines are reconstructed from narration.
 
 The videos and engine sometimes disagree. The app does not flag this, since book moves are not ranked; `npm test -- --engine` lists them. The biggest gaps are 3...dxe4 4.f3 **e3**, the Bronstein-Larsen **5...gxf6**, and **9...b6** in the Panov.
 

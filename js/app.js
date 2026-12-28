@@ -35,17 +35,13 @@ const opening = () => byId[G.line]?.opening ?? "caro";
 const me = () => OPENINGS[opening()].side;
 const entries = () => Object.values(books[opening()].get(positionKey(chess.fen())) ?? {});
 const follows = l => G.hist.every((h, i) => l.moves[i]?.san === h.san);
-// The opening's setup from here: the first move of each of your pieces still to come in this line.
+// Your next two moves in this line, for the arrows.
 function setup() {
   const l = byId[G.line];
   if (G.playOn || !l || !follows(l)) return [];
-  const c = new Chess(chess.fen()), moved = new Set(), out = [];
-  for (const m of l.moves.slice(G.hist.length)) {
-    const mv = c.move(m.san);
-    if (mv.color === me() && !moved.has(mv.from) && !mv.captured) out.push({ from: mv.from, to: mv.to, setup: true });
-    moved.delete(mv.from); moved.add(mv.to);
-  }
-  return out.slice(0, 7);
+  const c = new Chess(chess.fen());
+  return l.moves.slice(G.hist.length).map(m => c.move(m.san)).filter(m => m.color === me()).slice(0, 2)
+    .map((m, i) => ({ from: m.from, to: m.to, setup: i ? "setup second" : "setup" }));
 }
 const save = () => store.set("game", G);
 const push = m => { view = null; const mv = chess.move(m); G.hist.push({ san: mv.san, from: mv.from, to: mv.to }); return mv; };

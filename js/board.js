@@ -92,7 +92,7 @@ export class Board {
     const at = this.at;
     this.el.querySelector(".arrows").innerHTML = arrows.map(({ from, to, setup }) => {
       const [x, y] = at(from), [X, Y] = at(to), d = Math.hypot(X - x, Y - y), a = Math.atan2(Y - y, X - x) * 180 / Math.PI;
-      return `<path${setup ? ' class="setup"' : ""} transform="translate(${x} ${y}) rotate(${a})" d="M.25 -.08H${d - .4}V-.24L${d - .02} 0L${d - .4} .24V.08H.25Z"/>`;
+      return `<path${setup ? ` class="${setup}"` : ""} transform="translate(${x} ${y}) rotate(${a})" d="M.25 -.08H${d - .4}V-.24L${d - .02} 0L${d - .4} .24V.08H.25Z"/>`;
     }).join("");
     if (slide && last && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const [x, y] = at(last.from), [X, Y] = at(last.to);
