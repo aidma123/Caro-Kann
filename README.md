@@ -1,6 +1,6 @@
 # Caro-Kann trainer
 
-Play Black against the lines taught by GothamChess and ChessPage1. Book moves are labeled as book. For anything else, Stockfish tells you where it ranked among **every legal move** (for example "#2 of 31, 0.07 pawns behind the best move").
+Practice the Caro-Kann (as Black), the London System (as White) and the King's Indian (as Black), using lines taught by GothamChess and ChessPage1. Book moves are labeled as book. For anything else, Stockfish tells you where it ranked among **every legal move** (for example "#2 of 31, 0.07 pawns behind the best move").
 
 ## Run it
 
@@ -16,8 +16,9 @@ Then open http://localhost:8000. There is nothing to install or build (`npm star
 
 ## How it works
 
-- **Drill:** pick one of 21 lines or let it surprise you. White follows the book; you find Black's moves. Coaching notes link to the moment in the video.
-- **Ratings:** next to the rank, each non-book move is rated Brilliant, Great, Best, Excellent, Good, Tricky, Forced, Inaccuracy, Miss, Mistake or Blunder, based on how much winning chance it gives up. Brilliant means a sound sacrifice; Great means the only move that holds; Tricky means a second-choice move that baits a losing capture. These are our own rules (`js/rating.js`), so they won't always match chess.com.
+- **Drill:** pick an opening in the top tabs, then one of its lines (41 in all), or let it surprise you. Your opponent follows the book; you find the replies. Coaching notes link to the moment in the video.
+- **Setup arrows:** green arrows show where your pieces go in the current line. Turn them off to test yourself; runs with them on don't count toward learning a line.
+- **Ratings:** next to the rank, each non-book move is rated Brilliant, Great, Best, Excellent, Good, Tricky, Forced, Inaccuracy, Miss, Mistake or Blunder, based on how much winning chance it gives up. Brilliant means the engine's top move is also a sacrifice; Great means the only move that holds; Tricky means a second-choice move that baits a losing capture. These are our own rules (`js/rating.js`), so they won't always match chess.com.
 - **Off book:** you still get your ranking, then choose to try again or play on against Stockfish.
 - **Opponent Elo:** the slider goes from 400 to 3150 in steps of 50, then full strength. From 1320 up it is Stockfish's own Elo limit; below that we add random misjudgments, so treat those numbers as rough.
 - **Record:** first tries outside the book only. Three clean runs mark a line as learned. Progress is saved in your browser.
@@ -25,7 +26,7 @@ Then open http://localhost:8000. There is nothing to install or build (`npm star
 
 ## Where the book comes from
 
-`js/book.js` holds the lines, notes and sources. They come from the transcripts of four videos (two per channel), plus the move lists published in the descriptions of three GothamChess videos. Notes are paraphrased. Some connecting moves are standard theory, and the ChessPage1 game lines are reconstructed from narration.
+`js/book.js` holds the lines, notes and sources. They come from the transcripts of eight videos (four per channel), plus the move lists published in the descriptions of four GothamChess videos. Notes are paraphrased. Some connecting moves are standard theory, notes without a video link are ours, and the ChessPage1 game lines are reconstructed from narration.
 
 The videos and engine sometimes disagree. The app does not flag this, since book moves are not ranked; `npm test -- --engine` lists them. The biggest gaps are 3...dxe4 4.f3 **e3**, the Bronstein-Larsen **5...gxf6**, and **9...b6** in the Panov.
 
@@ -33,7 +34,8 @@ The videos and engine sometimes disagree. The app does not flag this, since book
 
 ```
 npm test                 # every line is legal and annotated
-npm test -- --engine     # also rank every book move with Stockfish (about a minute)
+npm test -- --engine     # also rank every book move with Stockfish (a minute or two)
+npm test -- --engine london   # just one opening: caro, london or kid
 ```
 
 ## Licenses

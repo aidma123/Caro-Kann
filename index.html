@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Caro-Kann trainer</title>
-<meta name="claude:search" content="Chess opening trainer for the Caro-Kann Defense, played as Black on a grey board in a dark desktop chess app layout modeled on En Croissant. The player drills lines taught in GothamChess and ChessPage1 videos; Stockfish ranks each move outside the book and rates it from brilliant to blunder. Also called an opening drill or repertoire trainer.">
+<meta name="claude:search" content="Chess opening trainer for the Caro-Kann Defense, London System and King's Indian, played on a grey board in a dark desktop chess app layout modeled on En Croissant. The player drills lines taught in GothamChess and ChessPage1 videos with arrows showing the setup; Stockfish ranks each move outside the book and rates it from brilliant to blunder. Also called an opening drill or repertoire trainer.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,13 +17,14 @@
     <button data-tab="settings" class="end" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
   </nav>
   <header>
-    <h1>Caro-Kann trainer</h1>
+    <h1 class="sr">Caro-Kann trainer</h1>
+    <div id="openings" role="group" aria-label="Opening"></div>
     <button id="surprise" title="New surprise line" aria-label="New surprise line"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   </header>
   <main>
     <div class="boardwrap">
       <div id="eval" aria-hidden="true"><div id="evalfill"></div><span id="evaltext"></span></div>
-      <div id="board" role="group" aria-label="Chess board, Black at the bottom"></div>
+      <div id="board" role="group" aria-label="Chess board"></div>
     </div>
     <div class="side">
       <section class="panel" id="upper">
@@ -38,6 +39,7 @@
           <div id="verdict" aria-live="polite"></div>
           <p id="coach"></p>
           <div id="actions"></div>
+          <label class="check"><input type="checkbox" id="arrows" checked> Show setup arrows</label>
           <div class="card" id="enginecard">
             <div id="enginehead"></div>
             <ol id="top"></ol>
@@ -50,7 +52,7 @@
           </div>
         </div>
         <div class="page" id="p-lines" role="tabpanel" aria-labelledby="t-lines" hidden>
-          <p>The + button picks a surprise line, favoring ones you haven't finished cleanly. Three clean runs mark a line as learned.</p>
+          <p>The + button picks a surprise line, favoring ones you haven't finished cleanly. Three clean runs, with the setup arrows off, mark a line as learned.</p>
           <div id="lines"></div>
         </div>
         <div class="page" id="p-record" role="tabpanel" aria-labelledby="t-record" hidden>

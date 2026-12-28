@@ -1,30 +1,32 @@
-// Checks every book line is legal, ends on Black's move, and has a note for every Black move.
-// With --engine, also reports where Stockfish ranks each book move (slow).
+// Checks every book line is legal, ends on a move by the side you play, and has a note for each of your moves.
+// With --engine (plus opening names to limit it, such as "london kid"), also reports where Stockfish ranks each book move (slow).
 import { Chess } from "../vendor/chess.js";
-import { LINES, SOURCES, buildBook, positionKey } from "../js/book.js";
+import { LINES, OPENINGS, SOURCES, buildBook, positionKey } from "../js/book.js";
 import { judge, setsTrap } from "../js/rating.js";
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 let bad = 0; const fail = m => { bad++; console.error("FAIL", m); };
-const book = buildBook(Chess), todo = new Map();
+const todo = new Map(), only = Object.keys(OPENINGS).filter(o => process.argv.includes(o));
 for (const l of LINES) {
+  const mine = OPENINGS[l.opening].side === "w" ? 0 : 1, book = buildBook(Chess, LINES.filter(x => x.opening === l.opening));
   const g = new Chess();
   l.moves.forEach((m, i) => {
     const e = book.get(positionKey(g.fen()))[m.san];
     if (e.src && !SOURCES[e.src.split("@")[0]]) fail(`${l.id}: unknown source ${e.src}`);
-    if (i % 2) { if (!e.note) fail(`${l.id}: no note for ${m.san}`); todo.set(positionKey(g.fen()) + m.san, { fen: g.fen(), san: m.san, id: l.id, lastTo: g.history({ verbose: true }).at(-1).to }); }
+    if (i % 2 === mine) { if (!e.note) fail(`${l.id}: no note for ${m.san}`); if (!only.length || only.includes(l.opening)) todo.set(positionKey(g.fen()) + m.san, { fen: g.fen(), san: m.san, id: l.id, lastTo: g.history({ verbose: true }).at(-1)?.to }); }
     if (g.move(m.san).san !== m.san) fail(`${l.id}: write ${m.san} in standard notation`);
   });
-  if (l.moves.length % 2) fail(`${l.id}: must end on a Black move`);
+  if ((l.moves.length - 1) % 2 !== mine) fail(`${l.id}: must end on your move`);
 }
 if (new Set(LINES.map(l => l.id)).size !== LINES.length) fail("duplicate line id");
-console.log(`${LINES.length} lines, ${todo.size} distinct Black decisions, ${bad} problems`);
+console.log(`${LINES.length} lines, ${todo.size} distinct decisions, ${bad} problems`);
 // Rating rules, on hand-made scores.
 const rate = (fen, scores, uci, lastTo) => judge({ depth: 1, moves: scores.map(([uci, value]) => ({ uci, value, mate: null })) }, uci, fen, lastTo).grade;
 const expect = (what, got, want) => got === want || fail(`${what}: got ${got}, wanted ${want}`);
 const FISCHER = "r3r1k1/pp3pbp/1qp3p1/2B5/2BP2b1/Q1n2N2/P4PPP/3R1K1R b - - 5 17", OPEN = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
 expect("queen sacrifice", rate(FISCHER, [["g4e6", 150], ["c3b5", -100]], "g4e6"), "Brilliant");
 expect("losing sacrifice", rate(FISCHER, [["g4e6", -300], ["c3b5", -310]], "g4e6"), "Best");
+expect("second-best sacrifice", rate(FISCHER, [["c3b5", 155], ["g4e6", 150]], "g4e6"), "Excellent");
 expect("only good move", rate(OPEN, [["e7e5", 0], ["c7c6", -200]], "e7e5"), "Great");
 [[0, "Best"], [-10, "Excellent"], [-40, "Good"], [-80, "Inaccuracy"], [-160, "Mistake"], [-400, "Blunder"]].forEach(([v, want]) =>
   expect(`score ${v}`, rate(OPEN, v ? [["e7e5", 0], ["d7d5", 0], ["c7c6", v]] : [["c7c6", 0], ["e7e5", 0]], "c7c6"), want));

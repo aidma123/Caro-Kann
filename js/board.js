@@ -1,15 +1,13 @@
-// Board view: tap, drag or keyboard. Always shown from Black's side.
-const FILES = "hgfedcba", NAMES = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
+// Board view: tap, drag or keyboard. Shown from the side you play.
+const NAMES = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
 
 export class Board {
   constructor(el, { canMove, targets, onMove }) {
     Object.assign(this, { el, canMove, targets, onMove, sel: null, chess: null });
-    el.innerHTML = Array.from({ length: 64 }, (_, i) => {
-      const f = FILES[i % 8], r = 1 + (i >> 3);
-      return `<button class="sq ${(i + (i >> 3)) % 2 ? "dark" : "light"}" data-sq="${f}${r}" tabindex="${i ? -1 : 0}">` +
-        (i % 8 ? "" : `<i class="rank">${r}</i>`) + (i > 55 ? `<i class="file">${f}</i>` : "") + `</button>`;
-    }).join("") + `<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>`;
-    this.sq = Object.fromEntries([...el.querySelectorAll(".sq")].map(b => [b.dataset.sq, b]));
+    el.innerHTML = Array.from({ length: 64 }, (_, i) => `<button class="sq ${(i + (i >> 3)) % 2 ? "dark" : "light"}" tabindex="${i ? -1 : 0}">` +
+      (i % 8 ? "" : `<i class="rank"></i>`) + (i > 55 ? `<i class="file"></i>` : "") + `</button>`).join("") +
+      `<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>`;
+    this.orient("b");
     el.addEventListener("pointerdown", e => this.down(e));
     el.addEventListener("click", e => { if (e.detail === 0) this.tap(e.target.closest(".sq")?.dataset.sq); });
     el.addEventListener("keydown", e => {
@@ -22,10 +20,26 @@ export class Board {
     });
   }
 
+  orient(side) {
+    if (this.side === side) return;
+    this.side = side;
+    const white = side === "w";
+    this.at = s => { const f = "abcdefgh".indexOf(s[0]), y = +s[1]; return white ? [f + .5, 8.5 - y] : [7.5 - f, y - .5]; };
+    this.sq = {};
+    this.el.querySelectorAll(".sq").forEach((b, i) => {
+      const f = "abcdefgh"[white ? i % 8 : 7 - i % 8], r = white ? 8 - (i >> 3) : 1 + (i >> 3);
+      b.dataset.sq = f + r; this.sq[f + r] = b;
+      const rank = b.querySelector(".rank"), file = b.querySelector(".file");
+      if (rank) rank.textContent = r;
+      if (file) file.textContent = f;
+    });
+    this.el.ariaLabel = `Chess board, ${white ? "White" : "Black"} at the bottom`;
+  }
+
   tap(s) {
     if (!s || !this.canMove()) return;
     if (this.sel && this.targets(this.sel).includes(s)) { const from = this.sel; this.select(null); this.onMove(from, s, true); }
-    else this.select(this.chess.get(s)?.color === "b" && s !== this.sel ? s : null);
+    else this.select(this.chess.get(s)?.color === this.side && s !== this.sel ? s : null);
   }
 
   select(s) {
@@ -37,7 +51,7 @@ export class Board {
   down(e) {
     const s = e.target.closest(".sq")?.dataset.sq;
     if (!s || e.button || !this.canMove()) return;
-    if (this.chess.get(s)?.color !== "b") return this.tap(s);
+    if (this.chess.get(s)?.color !== this.side) return this.tap(s);
     const was = this.sel === s, piece = this.sq[s].querySelector("svg"), size = this.sq[s].offsetWidth;
     let moved = false;
     this.select(s);
@@ -56,7 +70,7 @@ export class Board {
     addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
   }
 
-  // last: {from,to}; badge: {sq, text, tone}; arrows: [{from,to}]
+  // last: {from,to}; badge: {sq, text, tone}; arrows: [{from, to, setup}]
   render(chess, { last, badge, arrows = [], slide } = {}) {
     this.chess = chess;
     const check = chess.inCheck() && chess.findPiece({ type: "k", color: chess.turn() })[0];
@@ -75,10 +89,10 @@ export class Board {
       b.ariaLabel = s + (p ? `, ${p.color === "b" ? "black" : "white"} ${NAMES[p.type]}` : ", empty");
     }
     this.select(null);
-    const at = s => [FILES.indexOf(s[0]) + .5, +s[1] - .5];
-    this.el.querySelector(".arrows").innerHTML = arrows.map(({ from, to }) => {
+    const at = this.at;
+    this.el.querySelector(".arrows").innerHTML = arrows.map(({ from, to, setup }) => {
       const [x, y] = at(from), [X, Y] = at(to), d = Math.hypot(X - x, Y - y), a = Math.atan2(Y - y, X - x) * 180 / Math.PI;
-      return `<path transform="translate(${x} ${y}) rotate(${a})" d="M.25 -.08H${d - .4}V-.24L${d - .02} 0L${d - .4} .24V.08H.25Z"/>`;
+      return `<path${setup ? ' class="setup"' : ""} transform="translate(${x} ${y}) rotate(${a})" d="M.25 -.08H${d - .4}V-.24L${d - .02} 0L${d - .4} .24V.08H.25Z"/>`;
     }).join("");
     if (slide && last && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const [x, y] = at(last.from), [X, Y] = at(last.to);

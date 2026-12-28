@@ -1,5 +1,5 @@
 import { Chess } from "../vendor/chess.js";
-import { LINES, SOURCES, buildBook, positionKey, sourceLink } from "./book.js";
+import { LINES, OPENINGS, SOURCES, buildBook, positionKey, sourceLink } from "./book.js";
 import { ELO, Engine, formatScore } from "./engine.js";
 import { RATINGS, canBeTricky, judge, setsTrap } from "./rating.js";
 import { Board } from "./board.js";
@@ -13,12 +13,13 @@ const store = {
   set(k, v) { try { localStorage.setItem("caro-" + k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
 };
 
-const book = buildBook(Chess), byId = Object.fromEntries(LINES.map(l => [l.id, l]));
+const linesOf = o => LINES.filter(l => l.opening === o);
+const books = Object.fromEntries(Object.keys(OPENINGS).map(o => [o, buildBook(Chess, linesOf(o))])), byId = Object.fromEntries(LINES.map(l => [l.id, l]));
 const FRESH = { moves: 0, best: 0, top3: 0, loss: 0, lossMoves: 0 };
 let progress = store.get("progress", {}), stats = store.get("stats", { ...FRESH });
 let chess = new Chess();
 let G = { line: null, surprise: true, hist: [], playOn: false, clean: true };
-let phase = "boot";          // you | rating | choose | white | done | boot | error
+let phase = "boot";          // you | rating | choose | theirs | done | boot | error
 let token = 0;               // bumped whenever the position is replaced, so stale async work is dropped
 let analysis = null, depthNow = 0, hinted = false, repeatTry = false;
 let view = null, showAll = false;   // view: how many half-moves are shown while looking back, null when live
@@ -30,35 +31,49 @@ const board = new Board($("board"), {
   onMove: (from, to, slide) => yourMove(from, to, slide),
 });
 
-const entries = () => Object.values(book.get(positionKey(chess.fen())) ?? {});
+const opening = () => byId[G.line]?.opening ?? "caro";
+const me = () => OPENINGS[opening()].side;
+const entries = () => Object.values(books[opening()].get(positionKey(chess.fen())) ?? {});
 const follows = l => G.hist.every((h, i) => l.moves[i]?.san === h.san);
+// The opening's setup from here: the first move of each of your pieces still to come in this line.
+function setup() {
+  const l = byId[G.line];
+  if (G.playOn || !l || !follows(l)) return [];
+  const c = new Chess(chess.fen()), moved = new Set(), out = [];
+  for (const m of l.moves.slice(G.hist.length)) {
+    const mv = c.move(m.san);
+    if (mv.color === me() && !moved.has(mv.from) && !mv.captured) out.push({ from: mv.from, to: mv.to, setup: true });
+    moved.delete(mv.from); moved.add(mv.to);
+  }
+  return out.slice(0, 7);
+}
 const save = () => store.set("game", G);
 const push = m => { view = null; const mv = chess.move(m); G.hist.push({ san: mv.san, from: mv.from, to: mv.to }); return mv; };
 // The book move to teach here: the chosen line's if we're still on it, else any.
 const teach = () => { const e = entries(), l = byId[G.line]; return (l && follows(l) && e.find(x => x.san === l.moves[G.hist.length]?.san)) || e[0]; };
 
-function start(id) {
+function start(id, from = opening()) {
   token++; view = null;
   const surprise = !id;
   if (surprise) {
     // Lines you have finished cleanly less often come up more.
-    const pool = LINES.flatMap(l => l.id === G.line ? [] : Array(Math.max(1, 5 - (progress[l.id]?.clean ?? 0))).fill(l.id));
+    const pool = linesOf(from).flatMap(l => l.id === G.line ? [] : Array(Math.max(1, 5 - (progress[l.id]?.clean ?? 0))).fill(l.id));
     id = pick(pool);
   }
   chess = new Chess();
   G = { line: id, surprise, hist: [], playOn: false, clean: true };
   repeatTry = false;
-  whiteTurn();
+  chess.turn() === me() ? yourTurn() : theirTurn();
 }
 
-async function whiteTurn() {
+async function theirTurn() {
   const t = token;
   if (chess.isGameOver()) return finish();
   const l = byId[G.line], options = entries().map(e => e.san);
   let san = l && follows(l) ? l.moves[G.hist.length]?.san : null;
   san ??= options.length ? pick(options) : null;
   if (!san && !G.playOn) return finish();
-  phase = "white"; draw();
+  phase = "theirs"; draw();
   if (san) await wait(G.hist.length ? 650 : 250);
   else {
     const uci = await engine.play(chess.fen(), +$("elo").value, chess.moves().length).catch(engineFailed);
@@ -73,7 +88,7 @@ async function whiteTurn() {
 function yourTurn(slide) {
   const t = token;
   phase = "you"; hinted = $("showbook").checked; depthNow = 0;
-  if (hinted) G.clean = false;
+  if (hinted || $("arrows").checked) G.clean = false;
   // Start scoring every legal move now, so the ranking is usually ready when you move.
   analysis = engine.analyse(chess.fen(), chess.moves().length, +$("depth").value, a => { if (t === token) { depthNow = a.depth; bar(a.moves[0].value); status(); } });
   analysis.catch(engineFailed);
@@ -94,9 +109,9 @@ async function yourMove(from, to, slide) {
     if (!assisted && !repeatTry) count("Book");
     repeatTry = false;
     // You chose another line's move: switch to that line rather than calling it wrong.
-    if (!follows(byId[G.line])) G.line = LINES.find(follows)?.id ?? G.line;
-    phase = "white"; save(); draw(slide);
-    return whiteTurn();
+    if (!follows(byId[G.line])) G.line = linesOf(opening()).find(follows)?.id ?? G.line;
+    phase = "theirs"; save(); draw(slide);
+    return theirTurn();
   }
   phase = "rating"; draw(slide);
   const a = await analysis.catch(() => null);
@@ -119,7 +134,7 @@ async function yourMove(from, to, slide) {
   repeatTry = false;
   if (options.length) { G.clean = false; phase = "choose"; return draw(); }
   save();
-  whiteTurn();
+  theirTurn();
 }
 
 function finish(slide) {
@@ -135,15 +150,15 @@ function finish(slide) {
 }
 
 function takeBack(toRetry) {
-  if (!G.hist.some((_, i) => i % 2)) return;
+  if (!G.hist.some(h => h.v)) return;
   token++; view = null;
-  do { chess.undo(); G.hist.pop(); } while (chess.turn() !== "b");
+  do { chess.undo(); G.hist.pop(); } while (chess.turn() !== me());
   G.clean = false; G.counted = false; repeatTry = true;
   if (!toRetry && entries().length) G.playOn = false;
   yourTurn();
 }
 
-function playOn() { G.playOn = true; token++; save(); whiteTurn(); }
+function playOn() { G.playOn = true; token++; save(); theirTurn(); }
 function engineFailed(e) { console.error(e); phase = "error"; $("status").textContent = "The engine could not start. Reload the page, or try another browser."; draw(); }
 
 /* ---------- drawing ---------- */
@@ -169,14 +184,14 @@ function status() {
   const l = byId[G.line], secret = G.surprise && phase !== "done";
   $("linename").textContent = G.playOn ? `Playing Stockfish (${eloText()})` : secret ? "Surprise line" : `${l.group}: ${l.name}`;
   $("status").textContent = {
-    boot: "Loading Stockfish…", white: "White is moving…", rating: `Ranking your move… depth ${depthNow}`,
-    you: `Your move as Black. ${depthNow ? `Engine at depth ${depthNow}.` : "Engine is warming up."}`,
+    boot: "Loading Stockfish…", theirs: "Your opponent is moving…", rating: `Ranking your move… depth ${depthNow}`,
+    you: `Your move as ${me() === "w" ? "White" : "Black"}. ${depthNow ? `Engine at depth ${depthNow}.` : "Engine is warming up."}`,
     choose: "That's not the book move.", done: endText(), error: $("status").textContent,
   }[phase];
 }
 
 function endText() {
-  if (chess.isCheckmate()) return chess.turn() === "w" ? "Checkmate. You win!" : "Checkmate. White wins.";
+  if (chess.isCheckmate()) return chess.turn() !== me() ? "Checkmate. You win!" : "Checkmate. Stockfish wins.";
   if (chess.isGameOver()) return "Draw.";
   return G.clean ? "Line complete with no slips." : "Line complete.";
 }
@@ -187,11 +202,14 @@ function draw(slide) {
   if (!live) { shown = new Chess(); hist.forEach(h => shown.move(h.san)); }
   const last = hist.at(-1), mineAt = hist.findLastIndex(h => h.v), mine = hist[mineAt], v = mine?.v, isBook = v?.book;
   const busy = live && phase === "rating", e = live && phase === "you" && hinted ? teach() : null;
-  const arrows = e ? [new Chess(chess.fen()).move(e.san)] : [];
-  const near = v && !busy && mineAt >= plies - 2 && shown.get(mine.to)?.color === "b";
+  const arrows = live && $("arrows").checked && phase !== "done" ? setup() : [];
+  if (e) { const m = new Chess(chess.fen()).move(e.san); arrows.splice(0, arrows.length, ...arrows.filter(a => a.from !== m.from || a.to !== m.to), m); }
+  board.orient(me());
+  $("eval").classList.toggle("white", me() === "w");
+  const near = v && !busy && mineAt >= plies - 2 && shown.get(mine.to)?.color === me();
   board.render(shown, { last, arrows, slide, badge: near && { sq: mine.to, text: isBook ? BOOKICON : RATINGS[rated(v.grade)].icon, tone: isBook ? "book" : tone(v.grade) } });
   status();
-  if (!hist.length) bar(-30); else if (v && !isBook) bar(v.value);
+  if (!hist.length) bar(me() === "w" ? 30 : -30); else if (v && !isBook) bar(v.value);
 
   $("verdict").innerHTML = busy ? `<p class="big">Rating…</p><p>Scoring your move against every legal move.</p>`
     : isBook ? `<p class="big">${BOOK}</p><p><strong>${moveNo(mineAt)}${fig(mine.san)}</strong> is a book move.</p>`
@@ -207,7 +225,7 @@ function draw(slide) {
     else if (v.wanted?.length) coach = `<strong>The book plays ${v.wanted.map(fig).join(" or ")}.</strong> ` + (v.rank <= 3 ? "Yours is a sound move too, just not the one from the videos." : "");
     else coach = "No book move here. This one is all you.";
   }
-  $("coach").innerHTML = coach || "The Caro-Kann comes down to one question: does White push, take or protect the e-pawn?";
+  $("coach").innerHTML = coach || OPENINGS[opening()].tip;
 
   const all = v && !isBook && !busy ? v.top : [], top = showAll ? all : all.filter(m => m.rank <= 5 || m.rank === v.rank);
   $("enginehead").innerHTML = `<i><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></i><div><strong>Stockfish</strong><small>${all.length ? `Depth ${v.depth}. Plus is good for you.` : "Scores appear when you leave the book."}</small></div>${all.length ? `<b>${formatScore(all[0])}</b>` : ""}`;
@@ -220,7 +238,7 @@ function draw(slide) {
     : phase === "choose" ? btn("retry", "Try again", 1) + btn("playon", "Play on from here")
     : phase === "done" ? btn("next", "Next line", 1) + btn("repeat", "Repeat this line") + (chess.isGameOver() ? "" : btn("playon", "Play it out"))
     : btn("hint", "Show me the move") + btn("undo", "Take back") + btn("repeat", "Restart");
-  $("actions").querySelector('[data-act="undo"]')?.toggleAttribute("disabled", G.hist.length < 2 || phase !== "you");
+  $("actions").querySelector('[data-act="undo"]')?.toggleAttribute("disabled", !G.hist.some(h => h.v) || phase !== "you");
   $("actions").querySelector('[data-act="hint"]')?.toggleAttribute("disabled", phase !== "you" || hinted);
 
   const mark = h => !h.v ? "" : h.v.book ? ' data-tone="book" title="Book"' : ` data-tone="${tone(h.v.grade)}" title="${rated(h.v.grade)}, #${h.v.rank} of ${h.v.of}"`;
@@ -235,7 +253,8 @@ function draw(slide) {
     .map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("");
   const level = (t, about, n) => `<li>${t}<span>${about[0].toUpperCase() + about.slice(1)}</span><b>${n ?? 0}</b></li>`;
   $("levels").innerHTML = level(BOOK, "a move from the videos, not ranked", stats.levels?.Book) + Object.entries(RATINGS).map(([k, x]) => level(tag(k), x.about, stats.levels?.[k])).join("");
-  $("lines").innerHTML = [...new Set(LINES.map(l => l.group))].map(g => `<section><h3>${g}</h3>${LINES.filter(l => l.group === g).map(l => {
+  $("openings").innerHTML = Object.entries(OPENINGS).map(([k, o]) => `<button data-opening="${k}"${k === opening() ? ' aria-current="true"' : ""}>${o.name}</button>`).join("");
+  $("lines").innerHTML = [...new Set(linesOf(opening()).map(l => l.group))].map(g => `<section><h3>${g}</h3>${linesOf(opening()).filter(l => l.group === g).map(l => {
     const p = progress[l.id], c = p?.clean ?? 0;
     return `<button data-line="${l.id}"${!G.surprise && l.id === G.line ? ' aria-current="true"' : ""}><span>${esc(l.name)}</span><small>${c >= 3 ? "Learned" : p ? `${c} of 3 clean` : "New"}</small></button>`;
   }).join("")}</section>`).join("");
@@ -277,12 +296,17 @@ $("lines").addEventListener("click", e => {
   if (id) { openTab("practice"); start(id); scrollTo(0, 0); }
 });
 if (store.get("elo", null) === "0") store.set("elo", $("elo").max);   // older saves used 0 for full strength
-for (const id of ["elo", "depth", "showbook"]) {
+$("openings").addEventListener("click", e => {
+  const o = e.target.closest("[data-opening]")?.dataset.opening;
+  if (o && o !== opening()) { start(null, o); openTab("practice"); }
+});
+for (const id of ["elo", "depth", "showbook", "arrows"]) {
   const el = $(id), key = el.type === "checkbox" ? "checked" : "value", saved = store.get(id, null);
   if (saved !== null) el[key] = saved;
   el.addEventListener("change", () => {
     store.set(id, el[key]);
     if (id === "showbook" && phase === "you") { hinted = el.checked; if (hinted) G.clean = false; draw(); }
+    if (id === "arrows") { if (el.checked && phase === "you") G.clean = false; draw(); }
     if (id === "depth" && phase === "you") { token++; yourTurn(); }
   });
 }
@@ -305,6 +329,6 @@ async function boot() {
     const c = new Chess(); g.hist.forEach(h => c.move(h.san));
     chess = c; G = g;
   } catch { return start(null); }
-  if (chess.turn() === "b" && !chess.isGameOver()) yourTurn(); else whiteTurn();
+  if (chess.turn() === me() && !chess.isGameOver()) yourTurn(); else theirTurn();
 }
 boot().catch(engineFailed);

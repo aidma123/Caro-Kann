@@ -1,7 +1,13 @@
 // Opening book, built from GothamChess and ChessPage1 videos.
 // Each line is a list of moves: "san" or ["san", "coaching note", "source@seconds"].
 // Notes are paraphrased; a note with no source is general opening knowledge.
-// `moves` is what gets drilled, so keep Black's last move at the end of the line.
+// `moves` is what gets drilled, so end each line on a move by the side you play.
+
+export const OPENINGS = {
+  caro: { name: "Caro-Kann", side: "b", tip: "The Caro-Kann comes down to one question: does White push, take or protect the e-pawn?" },
+  london: { name: "London System", side: "w", tip: "Build the pyramid: pawns on c3, d4 and e3, bishops on f4 and d3, knights on f3 and d2. Then jump into e5." },
+  kid: { name: "King's Indian", side: "b", tip: "Castle behind the g7 bishop first. Then hit the center with ...e5 and attack the king with your f-pawn." },
+};
 
 export const SOURCES = {
   crush: { by: "GothamChess", title: "How to CRUSH with the Caro-Kann!", id: "ebfzL_GwiIE" },
@@ -9,6 +15,10 @@ export const SOURCES = {
   fantasy: { by: "GothamChess", title: "1 Pawn Crushes The Caro-Kann...", id: "z_Q4LaR_ZVY" },
   tal: { by: "GothamChess", title: "CRUSH The Caro-Kann with WGM Nemo Zhou", id: "3gJHE7elWk4" },
   eight: { by: "ChessPage1", title: "Learn the Caro-Kann in 8 Minutes", id: "0p_881Nwoo4" },
+  london: { by: "GothamChess", title: "How to WIN with the London System!", id: "ECMMct_jnEM" },
+  pyramid: { by: "ChessPage1", title: "London System: One Opening against anything", id: "dksvHyyI_Vo" },
+  indian: { by: "GothamChess", title: "Learn the King's Indian Setup | 10-Minute Chess Openings", id: "kK0cq6UBt1Y" },
+  only: { by: "ChessPage1", title: "The ONLY Opening you need as Black", id: "5XyayUs6J1M" },
   master: { by: "ChessPage1", title: "Play The Caro-Kann like a Chess Master", id: "wlbwu92R968" },
 };
 
@@ -22,6 +32,30 @@ const e6adv = ["e6", "Only now that the bishop is outside the pawn chain. This f
 const dxe4 = ["dxe4", "White protected e4 with the knight instead of pushing or taking. Take it: both sides lose a center pawn and you get easy development.", "ten@186"];
 const advance = [...start, "e5"], exchange = [...start, "exd5", ["cxd5", "Recapture toward the center. You swapped a side pawn for White's e-pawn.", "master@32"]];
 const classical = [...start, "Nc3", dxe4, "Nxe4"];
+
+/* ---------- London System (you play White) ---------- */
+const lonD4 = ["d4", "Queen's pawn first. The same setup works against almost anything Black does.", "london@31"];
+const lonBf4 = ["Bf4", "The London bishop. Get it out before e3 locks it in.", "london@64"];
+const lonE3 = ["e3", "One side of the pawn pyramid. The bishop is already outside it.", "london@96"];
+const lonNf3 = ["Nf3", "Develop and add a guard to e5, the square you want for a knight.", "pyramid@64"];
+const lonNd2 = ["Nbd2", "The second knight supports f3 and e4, and it clears the back rank for your rook.", "pyramid@64"];
+const lonC3 = ["c3", "The pyramid is complete, and d4 is rock solid. When Black plays ...c5, think c3.", "london@273"];
+const lonBd3 = ["Bd3", "The bishop aims at h7, where Black's king usually ends up.", "pyramid@64"];
+const lonNe5 = ["Ne5", "The key idea: plant the knight on e5, well protected, and open the queen's path to h5.", "pyramid@97"];
+const lonDxe5 = ["dxe5", "Recapture with the pawn. It kicks the f6 knight away from the king's defense.", "london@225"];
+const lonQh5 = ["Qh5", "Queen and bishop now point at h7. That is a mate threat.", "pyramid@112"];
+const lon = [lonD4, "d5", lonBf4, "Nf6", lonE3];
+
+/* ---------- King's Indian (you play Black) ---------- */
+const kNf6 = ["Nf6", "Against anything but e4, start with the knight.", "only@144"];
+const kG6 = ["g6", "Make room for the bishop on g7.", "only@144"];
+const kBg7 = ["Bg7", "The King's Indian bishop: it guards your king and stares down the long diagonal.", "only@144"];
+const kD6 = ["d6", "White has played e4, so stop e5 from chasing your knight.", "only@49"];
+const kOO = ["O-O", "Mission one done: your king is safe in its castle.", "only@144"];
+const kE5 = ["e5", "Hit the center. Close it first and your kingside attack comes next.", "only@168"];
+const pD6 = ["d6", "Against 1.e4 play this first. If you start with ...Nf6, White pushes e5 and chases you.", "indian@250"];
+const kid = ["d4", kNf6, "c4", kG6, "Nc3", kBg7, "e4", kD6, "Nf3", kOO, "Be2"];
+const pirc = ["e4", pD6, "d4", ["Nf6", "Now it's safe to develop, and you hit e4.", "only@66"], "Nc3", kG6];
 
 export const LINES = [
   { id: "adv-main", group: "Advance", name: "3...c5 main line", moves: [...advance, c5, "c3", Nc6, "Nf3", Bg4, "Be2", e6adv, "O-O",
@@ -140,14 +174,95 @@ export const LINES = [
     ["Bg4", "Pin the knight, just like in the Advance.", "crush@863"], "h3",
     ["Bxf3", "Attacked, so trade.", "crush@863"], "Qxf3",
     ["e6", "Put your pawns on light squares now that the light bishop is gone. Slightly passive, very solid.", "crush@885"]] },
-].map(l => ({ ...l, moves: l.moves.map(m => typeof m === "string" ? { san: m } : { san: m[0], note: m[1], src: m[2] }) }));
+
+  { opening: "london", id: "lon-pyramid", group: "Main plans", name: "Pyramid and Ne5 attack", moves: [...lon, "e6", lonNf3, "Nc6", lonNd2, "Be7", lonC3, "O-O", lonBd3, "b6", lonNe5, "Nxe5", lonDxe5, "Nd7", lonQh5, "g6",
+    ["Qh6", "Settle in next to the king. Black can't easily chase the queen away.", "pyramid@232"]] },
+  { opening: "london", id: "lon-c5", group: "Main plans", name: "Against ...c5 and ...f5", moves: [...lon, "c5", lonNf3, "Nc6", lonNd2, "e6", lonC3, "Be7", lonBd3, "O-O", lonNe5, "Nxe5", lonDxe5, "Nd7", lonQh5, "f5",
+    ["g4", "Attack the pawn that just blocked your bishop. From the line list in the video description.", "london@0"], "g6",
+    ["Qh6", "Keep the queen close to the king.", "london@0"]] },
+  { opening: "london", id: "lon-c4", group: "Main plans", name: "Black pushes ...c4", moves: [...lon, "c5", lonNf3, "Nc6", lonNd2, "e6", lonC3, "Be7", lonBd3, "c4",
+    ["Bc2", "Just drop back one square. The bishop keeps its view of the kingside.", "pyramid@81"]] },
+  { opening: "london", id: "lon-qb6", group: "Black hits back", name: "...Qb6 against b2", moves: [...lon, "c5",
+    ["c3", "Say it with Levy: c5, c3. It backs up d4 and gives your queen a path to b3.", "london@273"], "Nc6",
+    ["Nd2", "Before Nf3. With the knight off b1, your rook can't get trapped later.", "london@503"], "Qb6",
+    ["Qb3", "Protect b2 and offer a queen trade. If Black takes, your a-file opens.", "london@455"], "c4",
+    ["Qc2", "Slide away. Black's center is overextended, and e4 is coming.", "london@472"]] },
+  { opening: "london", id: "lon-bd6", group: "Black hits back", name: "...Bd6 offers a trade", moves: [lonD4, "d5", lonBf4, "e6", lonE3, "Bd6",
+    ["Bg3", "Don't take on d6: you'd lose your grip on e5. Rock back and let Black take.", "london@681"], "Bxg3",
+    ["hxg3", "Now your h-file is open, pointing at Black's king.", "london@696"], "Nf6", lonNf3, "O-O", lonNd2, "Nbd7", lonC3, "c5", lonBd3] },
+  { opening: "london", id: "lon-bf5-c4", group: "Black hits back", name: "...Bf5, switch to c4", moves: [...lon, "Bf5",
+    ["c4", "The light bishop left the queenside, so change plans and go after b7.", "london@583"], "e6",
+    ["Nc3", "Develop with more pressure on d5.", "london@599"], "Bb4",
+    ["Qb3", "Hits the bishop on b4 and the b7 pawn behind it.", "london@599"]] },
+  { opening: "london", id: "lon-bf5-bd3", group: "Black hits back", name: "...Bf5, trade bishops", moves: [...lon, "Bf5",
+    ["Bd3", "ChessPage1's simple answer: challenge the bishop, and let Black do the taking.", "pyramid@165"], "Bxd3",
+    ["Qxd3", "Recapture with the queen. The threat on that diagonal is gone.", "pyramid@165"]] },
+  { opening: "london", id: "lon-bb4", group: "Black hits back", name: "...Bb4 pin", moves: [...lon, "e6", lonNf3, "Nc6", lonNd2, "Bb4",
+    ["c3", "You wanted this move anyway, and now it wins time against the bishop.", "pyramid@195"], "Bd6",
+    ["Bg3", "Same rule as always: don't trade on d6, rock back.", "london@681"], "O-O", lonBd3] },
+  { opening: "london", id: "lon-dxc5", group: "Black hits back", name: "4.dxc5 trap", moves: [...lon, "c5",
+    ["dxc5", "The greedy option. You can often hold on to this pawn.", "london@291"], "e6",
+    ["b4", "Protect it.", "london@308"], "a5",
+    ["c3", "Hold the chain together.", "london@308"], "b6",
+    ["Bxb8", "The trap. Remove the knight that guards d7 and c6.", "london@324"], "Rxb8",
+    ["Bb5+", "Check first, then push the c-pawn. It's very hard to stop.", "london@324"]] },
+  { opening: "london", id: "lon-kid", group: "Against ...g6", name: "King's Indian: castle long", moves: [lonD4, "Nf6", lonBf4, "g6",
+    ["Nc3", "Drop the pyramid here. Levy's favorite plan is Qd2, Bh6 and castling long.", "london@808"], "Bg7",
+    ["e4", "Black allowed it, so take the whole center.", "london@823"], "d6",
+    ["Qd2", "Line up with the bishop, ready for Bh6.", "london@823"], "O-O",
+    ["O-O-O", "Opposite sides. Your kingside pawns are now free to attack.", "london@823"], "Nbd7",
+    ["Bh6", "Trade off the bishop that guards Black's king. Then h4 and h5.", "london@840"]] },
+  { opening: "london", id: "lon-g6-d5", group: "Against ...g6", name: "...g6 with ...d5", moves: [lonD4, "Nf6", lonBf4, "g6", "Nc3", "d5",
+    ["Qd2", "Same battery, heading for h6.", "london@840"], "Bg7",
+    ["Bh6", "Trade the key defender.", "london@840"], "Bxh6",
+    ["Qxh6", "Now Black can't castle short.", "london@840"]] },
+
+  { opening: "kid", id: "kid-main", group: "Against d4", name: "Nakamura's kingside attack", moves: [...kid, kE5, "O-O",
+    ["Nc6", "The aggressive square. It invites d5, and that's fine.", "only@228"], "d5",
+    ["Ne7", "The knight swings toward your kingside attack.", "only@245"], "Ne1",
+    ["Nd7", "Clear the way for the f-pawn.", "only@261"], "f3",
+    ["f5", "Here it comes. The center is closed, so the attack is on.", "only@261"], "Be3",
+    ["f4", "Push with gain of time on the bishop.", "only@277"], "Bf2",
+    ["g5", "The pawn storm rolls toward White's king.", "only@277"]] },
+  { opening: "kid", id: "kid-exchange", group: "Against d4", name: "White grabs e5", moves: [...kid, kE5, "dxe5",
+    ["dxe5", "Take back.", "only@197"], "Qxd8",
+    ["Rxd8", "Queens are off, and your rook takes the open file.", "only@197"], "Nxe5",
+    ["Nxe4", "You're not down a pawn after all.", "only@213"], "Nxe4",
+    ["Bxe5", "The g7 bishop collects the knight. Material is even.", "only@213"]] },
+  { opening: "kid", id: "kid-bg4", group: "Against d4", name: "...Bg4 and ...Nfd7", moves: [...kid,
+    ["Bg4", "Get this bishop out before a knight blocks it.", "only@115"], "Be3",
+    ["Nfd7", "Slide back to unleash the g7 bishop and free your f-pawn.", "indian@404"], "O-O",
+    ["Nc6", "Big pressure on d4. You're looking for ...e5 and ...f5.", "indian@404"]] },
+  { opening: "kid", id: "kid-h3", group: "Against d4", name: "Early h3, use ...b6", moves: ["d4", kNf6, "Nf3", kG6, "h3", kBg7, "e3", kOO, "Be2",
+    ["b6", "h3 took g4 away from your bishop, so send it to b7.", "only@130"], "O-O",
+    ["Bb7", "A great diagonal instead.", "only@130"]] },
+  { opening: "kid", id: "kid-london", group: "Against d4", name: "Against the London", moves: ["d4", kNf6, "Bf4", kG6, "e3", kBg7, "Nf3", kOO, "Be2",
+    ["d6", "Take e5 away from White's knight and bishop.", "indian@352"], "O-O",
+    ["Nbd7", "The easier knight square: it can't be chased, and it supports ...e5 and ...c5.", "only@97"]] },
+  { opening: "kid", id: "kid-pirc", group: "Against e4", name: "Quiet setup", moves: [...pirc, "Nf3", kBg7, "Be2", kOO, "O-O",
+    ["Bg4", "Bishop out first, ready to trade for the knight.", "indian@336"], "h3",
+    ["Bxf3", "Attacked, so take.", "indian@336"], "Bxf3",
+    ["Nc6", "Hit d4.", "indian@336"], "Be3",
+    ["e5", "Now challenge the center.", "indian@336"]] },
+  { opening: "kid", id: "kid-e5", group: "Against e4", name: "Early e5 push", moves: ["e4", pD6, "d4", "Nf6", "e5",
+    ["dxe5", "If White pushes, always take.", "indian@336"], "dxe5",
+    ["Qxd1+", "Trade queens and White can no longer castle.", "only@66"], "Kxd1",
+    ["Ng4", "Double attack on f2 and e5."]] },
+  { opening: "kid", id: "kid-austrian", group: "Against e4", name: "Austrian Attack, f4", moves: [...pirc, "f4", kBg7, "Nf3",
+    ["c5", "Levy warns that you need a weapon here. This is a well-known one: strike the center at once."], "dxc5",
+    ["Qa5", "Pins the c3 knight and eyes c5."], "Bd3",
+    ["Qxc5", "Pawn back, and White's king is stuck in the center for now."]] },
+  { opening: "kid", id: "kid-150", group: "Against e4", name: "Be3 and Qd2", moves: [...pirc, "Be3",
+    ["c6", "White wants Bh6 and long castling. Delay your own castling and prepare ...b5.", "indian@298"], "Qd2",
+    ["b5", "Start your queenside attack before White's king even gets there.", "indian@298"]] },
+].map(l => ({ opening: "caro", ...l, moves: l.moves.map(m => typeof m === "string" ? { san: m } : { san: m[0], note: m[1], src: m[2] }) }));
 
 export const positionKey = fen => fen.split(" ").slice(0, 3).join(" ");
 
 // Position -> { san: {san, note, src, lines:[ids]} }. Keyed by position so transpositions share notes.
-export function buildBook(Chess) {
+export function buildBook(Chess, lines = LINES) {
   const book = new Map();
-  for (const line of LINES) {
+  for (const line of lines) {
     const g = new Chess();
     for (const m of line.moves) {
       const k = positionKey(g.fen());
