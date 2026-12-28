@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Caro-Kann trainer</title>
-<meta name="claude:search" content="Chess opening trainer for the Caro-Kann Defense, London System and King's Indian, played on a grey board in a dark desktop chess app layout modeled on En Croissant. The player drills lines taught in GothamChess and ChessPage1 videos with arrows for your next two moves; Stockfish ranks each move outside the book and rates it from brilliant to blunder. Also called an opening drill or repertoire trainer.">
+<meta name="claude:search" content="Chess opening trainer for the Caro-Kann Defense, London System and King's Indian, played on a grey board in a dark desktop chess app layout modeled on En Croissant. The player drills lines taught in GothamChess and ChessPage1 videos with arrows for your next two moves; Stockfish ranks each move outside the book and rates it from brilliant to blunder. There is also a regular game against Stockfish at an adjustable Elo. Also called an opening drill or repertoire trainer.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -39,7 +39,8 @@
           <div id="verdict" aria-live="polite"></div>
           <p id="coach"></p>
           <div id="actions"></div>
-          <label class="check"><input type="checkbox" id="arrows" checked> Show my next two moves</label>
+          <div id="newgame" hidden><span>New game as</span><button data-side="w">White</button><button data-side="b">Black</button><button data-side="r">Random</button></div>
+          <label class="check" id="arrowbox"><input type="checkbox" id="arrows" checked> Show my next two moves</label>
           <div class="card" id="enginecard">
             <div id="enginehead"></div>
             <ol id="top"></ol>
@@ -48,7 +49,7 @@
           <div class="card pad">
             <label for="elo">Opponent Elo <output id="elotext" for="elo">1600</output></label>
             <input type="range" id="elo" min="400" max="3200" step="50" value="1600">
-            <p>Used once you play on past the book. Ratings always use full strength.</p>
+            <p>How strong Stockfish plays in regular games, and once you play on past the book. Ratings always use full strength.</p>
           </div>
         </div>
         <div class="page" id="p-lines" role="tabpanel" aria-labelledby="t-lines" hidden>

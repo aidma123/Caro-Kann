@@ -1,6 +1,6 @@
 # Caro-Kann trainer
 
-Practice the Caro-Kann (as Black), the London System (as White) and the King's Indian (as Black), using lines taught by GothamChess and ChessPage1. Book moves are labeled as book. For anything else, Stockfish tells you where it ranked among **every legal move** (for example "#2 of 31, 0.07 pawns behind the best move").
+Practice the Caro-Kann (as Black), the London System (as White) and the King's Indian (as Black), using lines taught by GothamChess and ChessPage1. You can also play a regular game against Stockfish. Book moves are labeled as book. For anything else, Stockfish tells you where it ranked among **every legal move** (for example "#2 of 31, 0.07 pawns behind the best move").
 
 ## Run it
 
@@ -16,9 +16,11 @@ Then open http://localhost:8000. There is nothing to install or build (`npm star
 
 ## How it works
 
-- **Drill:** pick an opening in the top tabs, then one of its lines (41 in all), or let it surprise you. Your opponent follows the book; you find the replies. Coaching notes link to the moment in the video.
+- **Drill:** pick an opening in the top tabs, then one of its lines (43 in all), or let it surprise you. Your opponent follows the book; you find the replies. Coaching notes link to the moment in the video.
 - **Arrows:** green arrows show your next two moves in the current line, the second one gray. Turn them off to test yourself; runs with them on don't count toward learning a line.
 - **Ratings:** next to the rank, each non-book move is rated Brilliant, Great, Best, Excellent, Good, Tricky, Forced, Inaccuracy, Miss, Mistake or Blunder, based on how much winning chance it gives up. Brilliant means the engine's top move is also a sacrifice; Great means the only move that holds; Tricky means a second-choice move that baits a losing capture. These are our own rules (`js/rating.js`), so they won't always match chess.com.
+- **Regular game:** the Play tab is a full game against Stockfish as White, Black or random. It starts with a named opening so games vary, and every move of yours is rated. An unfinished game is kept while you drill.
+- **Named openings:** a move that leads into any of 3,800 named openings is a book move too, even if it isn't in one of the drill lines. The list is Lichess's, not chess.com's, which isn't openly available.
 - **Off book:** you still get your ranking, then choose to try again or play on against Stockfish.
 - **Opponent Elo:** the slider goes from 400 to 3150 in steps of 50, then full strength. From 1320 up it is Stockfish's own Elo limit; below that we add random misjudgments, so treat those numbers as rough.
 - **Record:** first tries outside the book only. Three clean runs mark a line as learned. Progress is saved in your browser.
@@ -29,6 +31,8 @@ Then open http://localhost:8000. There is nothing to install or build (`npm star
 `js/book.js` holds the lines, notes and sources. They come from the transcripts of eight videos, plus the move lists published in the descriptions of four GothamChess videos. Notes are paraphrased. Some connecting moves are standard theory, notes without a video link are ours, and the ChessPage1 game lines are reconstructed from narration.
 
 The videos and engine sometimes disagree. The app does not flag this, since book moves are not ranked; `npm test -- --engine` lists them. The biggest gaps are 3...dxe4 4.f3 **e3**, the Bronstein-Larsen **5...gxf6**, and **9...b6** in the Panov.
+
+`js/openings-data.js` holds the named openings, from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings). `tools/build-openings.mjs` rebuilds it and leaves out named blunders.
 
 ## Tests
 
@@ -42,6 +46,7 @@ npm test -- --engine london   # just one opening: caro, london or kid
 
 - `vendor/stockfish`: Stockfish 19 lite from [stockfish.js](https://github.com/nmrugg/stockfish.js), GPL-3.0
 - `vendor/chess.js`: BSD-2-Clause
+- `js/openings-data.js`: Lichess's opening names, CC0
 - `assets/pieces.svg`: Staunty pieces by sadsnake1, CC BY-NC-SA 4.0 (non-commercial use only)
 
 The interface is modeled on [En Croissant](https://encroissant.org); no code from it is used.

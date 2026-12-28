@@ -1,5 +1,6 @@
 import { Chess } from "../vendor/chess.js";
 import { LINES, OPENINGS, SOURCES, buildBook, positionKey, sourceLink } from "./book.js";
+import { lookup } from "./openings.js";
 import { ELO, Engine, formatScore } from "./engine.js";
 import { RATINGS, canBeTricky, judge, setsTrap } from "./rating.js";
 import { Board } from "./board.js";
@@ -22,6 +23,7 @@ let G = { line: null, surprise: true, hist: [], playOn: false, clean: true };
 let phase = "boot";          // you | rating | choose | theirs | done | boot | error
 let token = 0;               // bumped whenever the position is replaced, so stale async work is dropped
 let analysis = null, depthNow = 0, hinted = false, repeatTry = false;
+let hintMove = null, side = "w";   // regular games: the engine's suggestion, and your last color choice
 let view = null, showAll = false;   // view: how many half-moves are shown while looking back, null when live
 
 const engine = new Engine();
@@ -36,9 +38,11 @@ const board = new Board($("board"), {
   },
 });
 
-const opening = () => byId[G.line]?.opening ?? "caro";
-const me = () => OPENINGS[opening()].side;
-const entries = () => Object.values(books[opening()].get(positionKey(chess.fen())) ?? {});
+// G.game is your color in a regular game, and unset while drilling lines.
+const opening = () => G.game ? "game" : byId[G.line]?.opening ?? "caro";
+const me = () => G.game ?? OPENINGS[opening()].side;
+const known = c => lookup(positionKey(c.fen()));
+const entries = () => Object.values(books[opening()]?.get(positionKey(chess.fen())) ?? {});
 const follows = l => G.hist.every((h, i) => l.moves[i]?.san === h.san);
 // Your next two moves in this line, for the arrows.
 function setup() {
@@ -48,8 +52,8 @@ function setup() {
   return l.moves.slice(G.hist.length).map(m => c.move(m.san)).filter(m => m.color === me()).slice(0, 2)
     .map((m, i) => ({ from: m.from, to: m.to, setup: i ? "setup second" : "setup" }));
 }
-const save = () => store.set("game", G);
-const push = m => { view = null; const mv = chess.move(m); G.hist.push({ san: mv.san, from: mv.from, to: mv.to }); return mv; };
+const save = () => { store.set("game", G); if (G.game) store.set("play", phase === "done" ? null : G); };
+const push = m => { view = null; const mv = chess.move(m); G.hist.push({ san: mv.san, from: mv.from, to: mv.to, o: known(chess)?.name }); return mv; };
 // The book move to teach here: the chosen line's if we're still on it, else any.
 const teach = () => { const e = entries(), l = byId[G.line]; return (l && follows(l) && e.find(x => x.san === l.moves[G.hist.length]?.san)) || e[0]; };
 
@@ -67,12 +71,40 @@ function start(id, from = opening()) {
   chess.turn() === me() ? yourTurn() : theirTurn();
 }
 
+function startGame(color) {
+  token++; view = null; repeatTry = false;
+  chess = new Chess();
+  G = { line: null, surprise: false, hist: [], playOn: true, clean: false, game: color };
+  color === "w" ? yourTurn() : theirTurn();
+}
+
+// Picks up a saved game. Returns false if there is none.
+function resume(g) {
+  try {
+    if (!g.game && (!g.hist.length || !byId[g.line])) return false;
+    const c = new Chess(); g.hist.forEach(h => c.move(h.san));
+    token++; view = null; repeatTry = false; chess = c; G = g;
+  } catch { return false; }
+  if (G.resigned) finish(); else if (chess.turn() === me() && !chess.isGameOver()) yourTurn(); else theirTurn();
+  return true;
+}
+
+// Regular games open with a named opening, picked by how many named lines go through it, so they vary.
+function openingMove() {
+  if (G.hist.length > 7) return null;
+  const all = chess.moves().map(san => { const c = new Chess(chess.fen()); c.move(san); return { san, n: known(c)?.lines ?? 0 }; });
+  const most = Math.max(...all.map(m => m.n)), good = all.filter(m => m.n && m.n >= most / 8);
+  let r = Math.random() * good.reduce((t, m) => t + m.n, 0);
+  return good.find(m => (r -= m.n) < 0)?.san ?? null;
+}
+
 async function theirTurn() {
   const t = token;
   if (chess.isGameOver()) return finish();
   const l = byId[G.line], options = entries().map(e => e.san);
   let san = l && follows(l) ? l.moves[G.hist.length]?.san : null;
   san ??= options.length ? pick(options) : null;
+  if (G.game) san = openingMove();
   if (!san && !G.playOn) return finish();
   phase = "theirs"; draw();
   if (san) await wait(G.hist.length ? 650 : 250);
@@ -88,7 +120,7 @@ async function theirTurn() {
 
 function yourTurn(slide) {
   const t = token;
-  phase = "you"; hinted = $("showbook").checked; depthNow = 0;
+  phase = "you"; hinted = !G.game && $("showbook").checked; hintMove = null; depthNow = 0;
   if (hinted || $("arrows").checked) G.clean = false;
   // Start scoring every legal move now, so the ranking is usually ready when you move.
   analysis = engine.analyse(chess.fen(), chess.moves().length, +$("depth").value, a => { if (t === token) { depthNow = a.depth; bar(a.moves[0].value); status(); } });
@@ -114,6 +146,15 @@ async function yourMove(from, to, slide) {
     phase = "theirs"; save(); draw(slide);
     return theirTurn();
   }
+  const name = known(chess)?.name;
+  if (name) {   // a book move, though not one of this trainer's own lines
+    h.v = { book: true, assisted, name, wanted: options.map(e => e.san) };
+    if (!assisted && !repeatTry) count("Book");
+    repeatTry = false;
+    if (options.length) { G.clean = false; phase = "choose"; return draw(slide); }
+    phase = "theirs"; save(); draw(slide);
+    return theirTurn();
+  }
   phase = "rating"; draw(slide);
   engine.hurry(+$("depth").value > 13 ? 12 : 4);
   const a = await analysis.catch(() => null) ?? await engine.analyse(before.fen(), before.moves().length, 6).catch(engineFailed);
@@ -127,8 +168,9 @@ async function yourMove(from, to, slide) {
     if (replies && setsTrap(before.fen(), chess.fen(), replies)) v.grade = "Tricky";
   }
   const san = uci => new Chess(before.fen()).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
+  const named = uci => { const c = new Chess(before.fen()), s = c.move(san(uci)).san; return known(c) || options.some(e => e.san === s); };
   h.v = { ...v, assisted, book: false, wanted: options.map(e => e.san),
-    top: a.moves.map((m, i) => ({ rank: i + 1, san: san(m.uci), grade: m.uci === mv.lan ? v.grade : rate(m.uci).grade, value: m.value, mate: m.mate, book: options.some(e => e.san === san(m.uci)) })) };
+    top: a.moves.map((m, i) => ({ rank: i + 1, san: san(m.uci), grade: m.uci === mv.lan ? v.grade : rate(m.uci).grade, value: m.value, mate: m.mate, book: !!named(m.uci) })) };
   if (!assisted && !repeatTry) {
     stats.moves++; if (v.rank === 1) stats.best++; if (v.rank <= 3) stats.top3++;
     if (v.loss !== null) { stats.loss += v.loss; stats.lossMoves++; }
@@ -185,15 +227,17 @@ function showElo() { $("elotext").textContent = eloText(); $("elo").setAttribute
 
 function status() {
   const l = byId[G.line], secret = G.surprise && phase !== "done";
-  $("linename").textContent = G.playOn ? `Playing Stockfish (${eloText()})` : secret ? "Surprise line" : `${l.group}: ${l.name}`;
+  const at = G.hist.findLast(h => h.o)?.o;
+  $("linename").textContent = G.game ? `Stockfish (${eloText()})${at ? ": " + at : ""}` : G.playOn ? `Playing Stockfish (${eloText()})` : secret ? "Surprise line" : `${l.group}: ${l.name}`;
   $("status").textContent = {
     boot: "Loading Stockfish…", theirs: "Your opponent is moving…", rating: `Ranking your move… depth ${depthNow}`,
     you: `Your move as ${me() === "w" ? "White" : "Black"}. ${depthNow ? `Engine at depth ${depthNow}.` : "Engine is warming up."}`,
-    choose: "That's not the book move.", done: endText(), error: $("status").textContent,
+    choose: G.hist.at(-1)?.v?.book ? "A book move, but not in this line." : "That's not the book move.", done: endText(), error: $("status").textContent,
   }[phase];
 }
 
 function endText() {
+  if (G.resigned) return "You resigned.";
   if (chess.isCheckmate()) return chess.turn() !== me() ? "Checkmate. You win!" : "Checkmate. Stockfish wins.";
   if (chess.isGameOver()) return "Draw.";
   return G.clean ? "Line complete with no slips." : "Line complete.";
@@ -204,8 +248,10 @@ function draw(slide) {
   let shown = chess;
   if (!live) { shown = new Chess(); hist.forEach(h => shown.move(h.san)); }
   const last = hist.at(-1), mineAt = hist.findLastIndex(h => h.v), mine = hist[mineAt], v = mine?.v, isBook = v?.book;
-  const busy = live && phase === "rating", e = live && phase === "you" && hinted ? teach() : null;
+  const over = live && G.game && phase === "done", busy = live && phase === "rating", e = !G.game && live && phase === "you" && hinted ? teach() : null;
   const arrows = live && $("arrows").checked && phase !== "done" ? setup() : [];
+  const tip = hintMove && live && phase === "you" ? new Chess(chess.fen()).move({ from: hintMove.slice(0, 2), to: hintMove.slice(2, 4), promotion: hintMove[4] }) : null;
+  if (tip) arrows.push(tip);
   if (e) { const m = new Chess(chess.fen()).move(e.san); arrows.splice(0, arrows.length, ...arrows.filter(a => a.from !== m.from || a.to !== m.to), m); }
   board.orient(me());
   $("eval").classList.toggle("white", me() === "w");
@@ -214,21 +260,24 @@ function draw(slide) {
   status();
   if (!hist.length) bar(me() === "w" ? 30 : -30); else if (v && !isBook) bar(v.value);
 
-  $("verdict").innerHTML = busy ? `<p class="big">Rating…</p><p>Scoring your move against every legal move.</p>`
+  $("verdict").innerHTML = over ? `<p class="big">${endText()}</p><p>Look back through the moves to see how each one was rated.</p>`
+    : busy ? `<p class="big">Rating…</p><p>Scoring your move against every legal move.</p>`
     : isBook ? `<p class="big">${BOOK}</p><p><strong>${moveNo(mineAt)}${fig(mine.san)}</strong> is a book move.</p>`
     : v ? `<p class="big">#${v.rank}<small>of ${v.of}</small>${tag(v.grade)}</p>
       <p><strong>${moveNo(mineAt)}${fig(mine.san)}</strong> is ${RATINGS[rated(v.grade)].about}. ${v.rank === 1 || !v.loss ? "" : `${(v.loss / 100).toFixed(2)} pawns behind #1.`}</p>`
-    : `<p class="big">Your move</p><p>Find the book move. Leave the book and Stockfish ranks and rates your move.</p>`;
+    : `<p class="big">Your move</p><p>${G.game ? "Play any move. Book moves are named, and Stockfish ranks and rates the rest." : "Find the book move. Leave the book and Stockfish ranks and rates your move."}</p>`;
 
   let coach = "";
   if (e) coach = `<strong>Book move: ${fig(e.san)}.</strong> ${esc(e.note)}${cite(e.src)}`;
+  else if (G.game && live && phase === "you" && hinted) coach = tip ? `<strong>Stockfish suggests ${fig(tip.san)}.</strong>` : "Thinking…";
   else if (live && phase === "you" && hinted) coach = "You're past the book here. Trust your own judgment.";
   else if (v && !busy) {
-    if (isBook) coach = esc(v.note ?? "") + cite(v.src);
+    if (isBook) coach = v.name ? `${esc(v.name)}.${v.wanted.length ? ` <strong>This line plays ${v.wanted.map(fig).join(" or ")}.</strong>` : ""}` : esc(v.note ?? "") + cite(v.src);
     else if (v.wanted?.length) coach = `<strong>The book plays ${v.wanted.map(fig).join(" or ")}.</strong> ` + (v.rank <= 3 ? "Yours is a sound move too, just not the one from the videos." : "");
     else coach = "No book move here. This one is all you.";
   }
-  $("coach").innerHTML = coach || OPENINGS[opening()].tip;
+  $("coach").innerHTML = coach || (G.game ? "A full game from move one. Set Stockfish's strength with the Elo slider." : OPENINGS[opening()].tip);
+  $("newgame").hidden = !G.game; $("arrowbox").hidden = !!G.game;
 
   const all = v && !isBook && !busy ? v.top : [], top = showAll ? all : all.filter(m => m.rank <= 5 || m.rank === v.rank);
   $("enginehead").innerHTML = `<i><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></i><div><strong>Stockfish</strong><small>${all.length ? `Depth ${v.depth}. Plus is good for you.` : "Scores appear when you leave the book."}</small></div>${all.length ? `<b>${formatScore(all[0])}</b>` : ""}`;
@@ -239,6 +288,8 @@ function draw(slide) {
   const btn = (act, text, main) => `<button data-act="${act}"${main ? ' class="main"' : ""}>${text}</button>`;
   $("actions").innerHTML = !live ? btn("live", "Back to the game", 1)
     : phase === "choose" ? btn("retry", "Try again", 1) + btn("playon", "Play on from here")
+    : over ? btn("again", "New game", 1)
+    : G.game ? btn("hint", "Hint") + btn("undo", "Take back") + btn("resign", "Resign")
     : phase === "done" ? btn("next", "Next line", 1) + btn("repeat", "Repeat this line") + (chess.isGameOver() ? "" : btn("playon", "Play it out"))
     : btn("hint", "Show me the move") + btn("undo", "Take back") + btn("repeat", "Restart");
   $("actions").querySelector('[data-act="undo"]')?.toggleAttribute("disabled", !G.hist.some(h => h.v) || phase !== "you");
@@ -256,8 +307,8 @@ function draw(slide) {
     .map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("");
   const level = (t, about, n) => `<li>${t}<span>${about[0].toUpperCase() + about.slice(1)}</span><b>${n ?? 0}</b></li>`;
   $("levels").innerHTML = level(BOOK, "a move from the videos, not ranked", stats.levels?.Book) + Object.entries(RATINGS).map(([k, x]) => level(tag(k), x.about, stats.levels?.[k])).join("");
-  $("openings").innerHTML = Object.entries(OPENINGS).map(([k, o]) => `<button data-opening="${k}"${k === opening() ? ' aria-current="true"' : ""}>${o.name}</button>`).join("");
-  $("lines").innerHTML = [...new Set(linesOf(opening()).map(l => l.group))].map(g => `<section><h3>${g}</h3>${linesOf(opening()).filter(l => l.group === g).map(l => {
+  $("openings").innerHTML = [...Object.entries(OPENINGS), ["game", { name: "Play" }]].map(([k, o]) => `<button data-opening="${k}"${k === opening() ? ' aria-current="true"' : ""}>${o.name}</button>`).join("");
+  $("lines").innerHTML = G.game ? "<p>You're in a regular game. Pick an opening at the top to practice its lines.</p>" : [...new Set(linesOf(opening()).map(l => l.group))].map(g => `<section><h3>${g}</h3>${linesOf(opening()).filter(l => l.group === g).map(l => {
     const p = progress[l.id], c = p?.clean ?? 0;
     return `<button data-line="${l.id}"${!G.surprise && l.id === G.line ? ' aria-current="true"' : ""}><span>${esc(l.name)}</span><small>${c >= 3 ? "Learned" : p ? `${c} of 3 clean` : "New"}</small></button>`;
   }).join("")}</section>`).join("");
@@ -284,11 +335,31 @@ phone.addEventListener("change", place); place();
 
 /* ---------- controls ---------- */
 const acts = {
-  hint() { hinted = true; G.clean = false; draw(); }, undo: () => takeBack(false), retry: () => takeBack(true), playon: playOn,
+  hint() {
+    hinted = true; G.clean = false; draw();
+    if (!G.game) return;
+    const t = token; engine.hurry(3);
+    analysis.then(a => { if (t === token && a && phase === "you") { hintMove = a.moves[0].uci; draw(); } }).catch(() => {});
+  },
+  again: () => startGame(side === "r" ? pick("wb") : side),
+  resign() { twice($("actions").querySelector('[data-act="resign"]'), "Tap again to resign", () => { token++; G.resigned = true; finish(); }); }, undo: () => takeBack(false), retry: () => takeBack(true), playon: playOn,
   repeat: () => { const s = G.surprise && phase !== "done"; const id = G.line; start(id); G.surprise = s; draw(); }, next: () => start(null), live: () => go(Infinity),
 };
 $("actions").addEventListener("click", e => acts[e.target.closest("button")?.dataset.act]?.());
-$("surprise").addEventListener("click", () => { openTab("practice"); start(null); });
+$("surprise").addEventListener("click", () => { openTab("practice"); start(null, G.game ? "caro" : opening()); });
+// Buttons that throw something away ask for a second tap.
+let armed = null;
+function twice(b, text, act) {
+  if (armed === b) { armed = null; b.textContent = b.dataset.was; return act(); }
+  b.dataset.was = b.textContent; b.textContent = text; armed = b;
+  setTimeout(() => { if (armed === b) { armed = null; b.textContent = b.dataset.was; } }, 4000);
+}
+$("newgame").addEventListener("click", e => {
+  const b = e.target.closest("[data-side]");
+  if (!b) return;
+  const go = () => { side = b.dataset.side; store.set("side", side); acts.again(); };
+  G.hist.length > 1 && phase !== "done" ? twice(b, "End this game?", go) : go();
+});
 document.addEventListener("click", e => { const id = e.target.closest("[data-tab]")?.dataset.tab; if (id) openTab(id); });
 $("more").addEventListener("click", () => { showAll = !showAll; draw(); });
 $("sheet").addEventListener("click", e => { const p = e.target.closest("[data-ply]")?.dataset.ply; if (p) go(+p); });
@@ -306,7 +377,9 @@ $("lines").addEventListener("click", e => {
 if (store.get("elo", null) === "0") store.set("elo", $("elo").max);   // older saves used 0 for full strength
 $("openings").addEventListener("click", e => {
   const o = e.target.closest("[data-opening]")?.dataset.opening;
-  if (o && o !== opening()) { start(null, o); openTab("practice"); }
+  if (!o || o === opening()) return;
+  if (o !== "game") start(null, o); else if (!resume(store.get("play", null) ?? {})) acts.again();
+  openTab("practice");
 });
 for (const id of ["elo", "depth", "showbook", "arrows"]) {
   const el = $(id), key = el.type === "checkbox" ? "checked" : "value", saved = store.get(id, null);
@@ -320,23 +393,16 @@ for (const id of ["elo", "depth", "showbook", "arrows"]) {
 }
 $("elo").addEventListener("input", () => { showElo(); status(); });
 showElo();
-let armed = 0;
-$("reset").addEventListener("click", e => {
-  if (Date.now() - armed > 4000) { armed = Date.now(); e.target.textContent = "Tap again to erase"; setTimeout(() => e.target.textContent = "Reset progress", 4000); return; }
-  armed = 0; progress = {}; stats = { ...FRESH }; store.set("progress", progress); store.set("stats", stats); e.target.textContent = "Reset progress"; draw();
-});
+$("reset").addEventListener("click", e => twice(e.target, "Tap again to erase", () => {
+  progress = {}; stats = { ...FRESH }; store.set("progress", progress); store.set("stats", stats); draw();
+}));
 $("sources").innerHTML = Object.values(SOURCES).map(s => `<li><a href="https://www.youtube.com/watch?v=${s.id}" target="_blank" rel="noopener">${esc(s.title)}</a> <span>${s.by}</span></li>`).join("");
 
 /* ---------- boot: resume the last game if there is one ---------- */
 async function boot() {
   $("sprite").innerHTML = (globalThis.EMBEDDED?.pieces ?? await (await fetch(new URL("../assets/pieces.svg", import.meta.url))).text()).replace(/^[^]*?(?=<svg)/, "");
   engine.ready.catch(engineFailed);
-  const g = store.get("game", null);
-  try {
-    if (!g?.hist?.length || !byId[g.line]) throw 0;
-    const c = new Chess(); g.hist.forEach(h => c.move(h.san));
-    chess = c; G = g;
-  } catch { return start(null); }
-  if (chess.turn() === me() && !chess.isGameOver()) yourTurn(); else theirTurn();
+  side = store.get("side", "w");
+  if (!resume(store.get("game", null) ?? {})) start(null, "caro");
 }
 boot().catch(engineFailed);

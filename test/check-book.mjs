@@ -3,6 +3,7 @@
 import { Chess } from "../vendor/chess.js";
 import { LINES, OPENINGS, SOURCES, buildBook, positionKey } from "../js/book.js";
 import { judge, setsTrap } from "../js/rating.js";
+import { lookup } from "../js/openings.js";
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 let bad = 0; const fail = m => { bad++; console.error("FAIL", m); };
@@ -20,6 +21,10 @@ for (const l of LINES) {
 }
 if (new Set(LINES.map(l => l.id)).size !== LINES.length) fail("duplicate line id");
 console.log(`${LINES.length} lines, ${todo.size} distinct decisions, ${bad} problems`);
+// The named-openings book.
+const after = (...moves) => { const g = new Chess(); moves.forEach(m => g.move(m)); return lookup(positionKey(g.fen()))?.name; };
+for (const [moves, want] of [["e4 c6", "Caro-Kann Defense"], ["d4 d5 Bf4", "Queen's Pawn Game: Accelerated London System"], ["d4 Nf6 c4 g6 Nc3 Bg7 e4", "King's Indian Defense: Normal Variation"], ["f3 e5 g4", undefined], ["e4 e5 Ke2 Ke7 Ke3", undefined]])
+  if (after(...moves.split(" ")) !== want) fail(`opening after ${moves}: got ${after(...moves.split(" "))}, wanted ${want}`);
 // Rating rules, on hand-made scores.
 const rate = (fen, scores, uci, lastTo) => judge({ depth: 1, moves: scores.map(([uci, value]) => ({ uci, value, mate: null })) }, uci, fen, lastTo).grade;
 const expect = (what, got, want) => got === want || fail(`${what}: got ${got}, wanted ${want}`);

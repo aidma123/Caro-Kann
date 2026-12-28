@@ -98,3 +98,6 @@ label{display:flex;justify-content:space-between;align-items:baseline;font-weigh
 }
 @media(min-width:861px){#t-settings{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#newgame{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#newgame span{color:var(--soft)}
+[hidden]{display:none!important}
+@media(max-width:400px){header #openings button{padding:0 8px;font-size:13px}}
