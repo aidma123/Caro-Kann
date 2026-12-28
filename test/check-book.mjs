@@ -2,6 +2,7 @@
 // With --engine, also reports where Stockfish ranks each book move (slow).
 import { Chess } from "../vendor/chess.js";
 import { LINES, SOURCES, buildBook, positionKey } from "../js/book.js";
+import { judge } from "../js/rating.js";
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 let bad = 0; const fail = m => { bad++; console.error("FAIL", m); };
@@ -11,16 +12,26 @@ for (const l of LINES) {
   l.moves.forEach((m, i) => {
     const e = book.get(positionKey(g.fen()))[m.san];
     if (e.src && !SOURCES[e.src.split("@")[0]]) fail(`${l.id}: unknown source ${e.src}`);
-    if (i % 2) { if (!e.note) fail(`${l.id}: no note for ${m.san}`); todo.set(positionKey(g.fen()) + m.san, { fen: g.fen(), san: m.san, id: l.id }); }
+    if (i % 2) { if (!e.note) fail(`${l.id}: no note for ${m.san}`); todo.set(positionKey(g.fen()) + m.san, { fen: g.fen(), san: m.san, id: l.id, lastTo: g.history({ verbose: true }).at(-1).to }); }
     if (g.move(m.san).san !== m.san) fail(`${l.id}: write ${m.san} in standard notation`);
   });
   if (l.moves.length % 2) fail(`${l.id}: must end on a Black move`);
 }
 if (new Set(LINES.map(l => l.id)).size !== LINES.length) fail("duplicate line id");
 console.log(`${LINES.length} lines, ${todo.size} distinct Black decisions, ${bad} problems`);
+// Rating rules, on hand-made scores.
+const rate = (fen, scores, uci, lastTo) => judge({ depth: 1, moves: scores.map(([uci, value]) => ({ uci, value, mate: null })) }, uci, fen, lastTo).grade;
+const expect = (what, got, want) => got === want || fail(`${what}: got ${got}, wanted ${want}`);
+const FISCHER = "r3r1k1/pp3pbp/1qp3p1/2B5/2BP2b1/Q1n2N2/P4PPP/3R1K1R b - - 5 17", OPEN = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+expect("queen sacrifice", rate(FISCHER, [["g4e6", 150], ["c3b5", -100]], "g4e6"), "Brilliant");
+expect("losing sacrifice", rate(FISCHER, [["g4e6", -300], ["c3b5", -310]], "g4e6"), "Best");
+expect("only good move", rate(OPEN, [["e7e5", 0], ["c7c6", -200]], "e7e5"), "Great");
+[[0, "Best"], [-10, "Excellent"], [-40, "Good"], [-80, "Inaccuracy"], [-160, "Mistake"], [-400, "Blunder"]].forEach(([v, want]) =>
+  expect(`score ${v}`, rate(OPEN, v ? [["e7e5", 0], ["d7d5", 0], ["c7c6", v]] : [["c7c6", 0], ["e7e5", 0]], "c7c6"), want));
+
 if (process.argv.includes("--engine")) {
   // One engine per CPU, each taking the next position from a shared queue.
-  const jobs = [...todo.values()], out = [];
+  const jobs = [{ fen: FISCHER, san: "Be6", id: "fischer-1956" }, ...todo.values()], out = [];
   const worker = async () => {
     const sf = spawn(process.execPath, [new URL("../vendor/stockfish/stockfish-19-lite-single.js", import.meta.url).pathname]);
     let buf = "", on = () => {};
@@ -38,12 +49,14 @@ if (process.argv.includes("--engine")) {
       for (const c of ["ucinewgame", `setoption name MultiPV value ${n}`, `position fen ${job.fen}`, "go depth 13"]) sf.stdin.write(c + "\n");
       await done;
       const mv = g.move(job.san), r = pv.findIndex(p => p.u === mv.lan);
-      out.push({ loss: pv[0].v - pv[r].v, text: `${job.id.padEnd(14)} ${job.san.padEnd(6)} #${r + 1}/${n}  costs ${pv[0].v - pv[r].v}cp  eval ${pv[r].v}` });
+      const { grade } = judge({ depth: 13, moves: pv.map(p => ({ uci: p.u, value: p.v, mate: null })) }, mv.lan, job.fen, job.lastTo);
+      out.push({ grade, loss: pv[0].v - pv[r].v, text: `${job.id.padEnd(14)} ${job.san.padEnd(6)} #${r + 1}/${n}  costs ${pv[0].v - pv[r].v}cp  eval ${pv[r].v}  ${grade}` });
     }
     sf.kill();
   };
   await Promise.all(Array.from({ length: Math.min(availableParallelism(), 8) }, worker));
   out.sort((a, b) => b.loss - a.loss);
   console.log(`Largest gaps to the engine's best move:\n${out.filter(o => o.loss >= 30).map(o => o.text).join("\n")}\n(${out.length} checked)`);
+  console.log(`Brilliant and Great:\n${out.filter(o => /Brilliant|Great/.test(o.grade)).map(o => o.text).join("\n")}`);
 }
 process.exitCode = bad ? 1 : 0;

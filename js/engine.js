@@ -72,17 +72,5 @@ export class Engine {
   }
 }
 
-// Chance of winning (0-100) for a centipawn score, using Lichess's published curve.
-const winChance = v => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-1000, Math.min(1000, v)))) - 1);
-
-export function judge(analysis, uci) {
-  const i = analysis.moves.findIndex(m => m.uci === uci);
-  const best = analysis.moves[0], mine = analysis.moves[i];
-  const drop = winChance(best.value) - winChance(mine.value);
-  const grade = i === 0 ? "Best move" : drop < 2 ? "Excellent" : drop < 5 ? "Good" : drop < 10 ? "Inaccuracy" : drop < 20 ? "Mistake" : "Blunder";
-  return { rank: i + 1, of: analysis.moves.length, depth: analysis.depth, grade, value: mine.value, mate: mine.mate,
-    loss: best.mate === null && mine.mate === null ? best.value - mine.value : null };
-}
-
 export const formatScore = ({ value, mate }) =>
   mate !== null && mate !== undefined ? (mate > 0 ? `Mate in ${mate}` : `Mated in ${-mate}`) : (value >= 0 ? "+" : "−") + (Math.abs(value) / 100).toFixed(2);

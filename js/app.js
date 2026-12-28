@@ -1,6 +1,7 @@
 import { Chess } from "../vendor/chess.js";
 import { LINES, SOURCES, buildBook, positionKey, sourceLink } from "./book.js";
-import { Engine, judge, formatScore } from "./engine.js";
+import { Engine, formatScore } from "./engine.js";
+import { RATINGS, judge } from "./rating.js";
 import { Board } from "./board.js";
 
 const $ = id => document.getElementById(id);
@@ -84,10 +85,10 @@ async function yourMove(from, to, slide) {
   phase = "rating"; draw(slide);
   const a = await analysis.catch(() => null);
   if (t !== token || !a) return;
-  const v = judge(a, mv.lan);
+  const rate = uci => judge(a, uci, before.fen(), G.hist.at(-2)?.to), v = rate(mv.lan);
   const san = uci => new Chess(before.fen()).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
   h.v = { ...v, assisted, book: !!entry, note: entry?.note, src: entry?.src, wanted: entry ? null : options.map(e => e.san),
-    top: a.moves.slice(0, 5).map((m, i) => ({ rank: i + 1, san: san(m.uci), value: m.value, mate: m.mate, book: options.some(e => e.san === san(m.uci)) })) };
+    top: a.moves.slice(0, 5).map((m, i) => ({ rank: i + 1, san: san(m.uci), grade: rate(m.uci).grade, value: m.value, mate: m.mate, book: options.some(e => e.san === san(m.uci)) })) };
   if (!assisted && !repeatTry) {
     stats.moves++; if (v.rank === 1) stats.best++; if (v.rank <= 3) stats.top3++;
     if (v.loss !== null) { stats.loss += v.loss; stats.lossMoves++; }
@@ -126,7 +127,10 @@ function playOn() { G.playOn = true; token++; save(); whiteTurn(); }
 function engineFailed(e) { console.error(e); phase = "error"; $("status").textContent = "The engine could not start. Reload the page, or try another browser."; draw(); }
 
 /* ---------- drawing ---------- */
-const tone = g => ({ "Best move": "top", Excellent: "top", Good: "ok", Inaccuracy: "meh", Mistake: "bad", Blunder: "bad" })[g];
+const rated = g => g === "Best move" ? "Best" : g;   // games saved before ratings had names
+const tone = g => rated(g).toLowerCase();
+const icon = g => `<i class="icon" data-tone="${tone(g)}" aria-hidden="true">${RATINGS[rated(g)].icon}</i>`;
+const tag = g => `<span class="tag" data-tone="${tone(g)}">${icon(g)}${rated(g)}</span>`;
 const cite = src => { if (!src) return ""; const s = sourceLink(src); return ` <a href="${s.url}" target="_blank" rel="noopener">${esc(s.by)}${s.time === "0:00" ? "" : ", " + s.time}</a>`; };
 const moveNo = i => `${(i >> 1) + 1}${i % 2 ? "..." : "."}`;
 
@@ -152,7 +156,7 @@ function draw(slide) {
   let arrows = [];
   if (e) { const m = new Chess(chess.fen()).move(e.san); arrows = [m]; }
   const showBadge = v && (mineAt === G.hist.length - 1 || mineAt === G.hist.length - 2) && chess.get(mine.to)?.color === "b";
-  board.render(chess, { last, arrows, slide, badge: showBadge && { sq: mine.to, text: "#" + v.rank, tone: tone(v.grade) } });
+  board.render(chess, { last, arrows, slide, badge: showBadge && { sq: mine.to, text: `${RATINGS[rated(v.grade)].icon} #${v.rank}`, tone: tone(v.grade) } });
   status();
 
   const val = v?.value ?? -30, share = 100 / (1 + Math.exp(-0.00368208 * val));
@@ -160,8 +164,8 @@ function draw(slide) {
   $("eval").title = v ? `Your evaluation: ${formatScore(v)}` : "";
 
   $("verdict").innerHTML = phase === "rating" ? `<p class="big">…</p><p>Scoring your move against every legal move.</p>`
-    : v ? `<p class="big" data-tone="${tone(v.grade)}">#${v.rank}<small> of ${v.of}</small></p>
-      <p><strong>${esc(moveNo(mineAt) + mine.san)}: ${v.grade}.</strong> ${v.rank === 1 ? "Nothing scores higher." : v.loss === null ? "" : `${(v.loss / 100).toFixed(2)} pawns behind the best move.`}</p>`
+    : v ? `<p class="big">#${v.rank}<small> of ${v.of}</small> ${tag(v.grade)}</p>
+      <p><strong>${esc(moveNo(mineAt) + mine.san)}</strong> is ${RATINGS[rated(v.grade)].about}. ${v.rank === 1 || !v.loss ? "" : v.loss === null ? "" : `${(v.loss / 100).toFixed(2)} pawns behind #1.`}</p>`
     : `<p class="big">#?</p><p>Play a move and Stockfish ranks it against every legal move.</p>`;
 
   let coach = "";
@@ -175,8 +179,8 @@ function draw(slide) {
   $("coach").innerHTML = coach || "Both channels boil it down to one question: does White push, take or protect the e-pawn?";
 
   const top = v && phase !== "rating" ? [...v.top] : [];
-  if (v && top.length && v.rank > 5) top.push({ rank: v.rank, san: mine.san, value: v.value, mate: v.mate, book: v.book });
-  $("top").innerHTML = top.map(m => `<li${m.rank === v.rank ? ' class="mine"' : ""}><b>${m.rank}</b><span>${esc(m.san)}</span><em>${[m.rank === v.rank && "yours", m.book && "book"].filter(Boolean).join(", ")}</em><span class="num">${formatScore(m)}</span></li>`).join("");
+  if (v && top.length && v.rank > 5) top.push({ rank: v.rank, san: mine.san, grade: v.grade, value: v.value, mate: v.mate, book: v.book });
+  $("top").innerHTML = top.map(m => `<li${m.rank === v.rank ? ' class="mine"' : ""}><b>${m.rank}</b><span>${esc(m.san)}</span>${m.grade ? tag(m.grade) : "<span></span>"}<em>${[m.rank === v.rank && "yours", m.book && "book"].filter(Boolean).join(", ")}</em><span class="num">${formatScore(m)}</span></li>`).join("");
   $("topnote").hidden = !top.length;
   if (v) $("topnote").textContent = `Depth ${v.depth}. Plus is good for you.`;
 
@@ -189,7 +193,7 @@ function draw(slide) {
 
   $("sheet").innerHTML = Array.from({ length: Math.ceil(G.hist.length / 2) }, (_, i) => {
     const w = G.hist[2 * i], b = G.hist[2 * i + 1];
-    return `<li><span>${i + 1}.</span><span>${esc(w.san)}</span><span>${b ? esc(b.san) : ""}</span>${b?.v ? `<b data-tone="${tone(b.v.grade)}" title="${b.v.grade}">#${b.v.rank}</b>` : "<b></b>"}</li>`;
+    return `<li><span>${i + 1}.</span><span>${esc(w.san)}</span><span>${b ? esc(b.san) : ""}</span>${b?.v ? `<b>#${b.v.rank}</b>${tag(b.v.grade)}` : ""}</li>`;
   }).join("") || "<li>No moves yet.</li>";
   $("sheet").scrollTop = 1e6;
 

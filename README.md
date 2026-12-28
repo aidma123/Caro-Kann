@@ -13,6 +13,7 @@ Then open http://localhost:8000. There is nothing to install or build (`npm star
 ## How it works
 
 - **Drill:** pick one of 21 lines or let it surprise you. White follows the book; you find Black's moves. Coaching notes link to the moment in the video.
+- **Ratings:** next to the rank, each move is rated Brilliant, Great, Best, Excellent, Good, Inaccuracy, Mistake or Blunder, based on how much winning chance it gives up. Brilliant means a sound sacrifice; Great means the only move that holds. These are our own rules (`js/rating.js`), so they won't always match chess.com.
 - **Off book:** you still get your ranking, then choose to try again or play on against Stockfish.
 - **Record:** first tries only. Three clean runs mark a line as learned. Progress is saved in your browser.
 - Pawns always promote to a queen.

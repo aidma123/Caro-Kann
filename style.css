@@ -1,5 +1,5 @@
 :root{color-scheme:dark;--stage:#0c1a33;--on:#e8ecf3;--bg:#07090d;--ink:#e3e7ee;--soft:#98a1b1;--line:#232a36;
---card:#11161f;--hot:#ff6b4a;--hotink:#2a0b03;--top:#8db6ff;--ok:#c0c8d6;--meh:#ffb27a;--bad:#ff8f7a;--l:#b4c0d1;--d:#4f709f}
+--card:#11161f;--hot:#ff6b4a;--hotink:#2a0b03;--top:#8db6ff;--l:#b4c0d1;--d:#4f709f}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
@@ -30,15 +30,17 @@ button.main{background:var(--hot);border-color:var(--hot);color:var(--hotink)}
 .sq svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
 .sq svg.drag{z-index:9}.sq:has(.drag){z-index:9}
 .sq i{position:absolute;font:600 11px/1 system-ui;opacity:.7}.rank{left:3px;top:3px}.file{right:3px;bottom:3px}
-.badge{position:absolute;right:-6px;top:-8px;z-index:3;font-size:14px;line-height:1;padding:5px 7px;border-radius:99px;color:#fff;background:#4b5568;pointer-events:none;box-shadow:0 0 0 2px #fff}
-.badge[data-tone=top]{background:#1f56c4}.badge[data-tone=meh]{background:#a04a00}.badge[data-tone=bad]{background:#c2210c}
+.badge{position:absolute;right:-6px;top:-8px;z-index:3;font-size:14px;line-height:1;padding:5px 7px;border-radius:99px;color:#07090d;background:var(--t);font-weight:800;white-space:nowrap;pointer-events:none;box-shadow:0 0 0 2px #07090d}
 .arrows{position:absolute;inset:0;pointer-events:none;z-index:2;fill:#ff6b4acc}
 aside{background:var(--card);color:var(--ink);border-radius:12px;padding:20px;display:grid;gap:14px}
 .big{font-size:64px;line-height:1;font-weight:800;margin-bottom:6px}.big small{font-size:22px;font-weight:600;color:var(--soft)}
-[data-tone=top]{color:var(--top)}[data-tone=ok]{color:var(--ok)}[data-tone=meh]{color:var(--meh)}[data-tone=bad]{color:var(--bad)}.badge[data-tone]{color:#fff}
+[data-tone=brilliant]{--t:#2dd4cf}[data-tone=great]{--t:#7db2ff}[data-tone=best]{--t:#8fd14f}[data-tone=excellent]{--t:#b5d98a}[data-tone=good]{--t:#b9c2d0}[data-tone=inaccuracy]{--t:#f5cf4a}[data-tone=mistake]{--t:#ff9f5a}[data-tone=blunder]{--t:#ff6f61}
+.tag{display:inline-flex;align-items:center;gap:6px;color:var(--t);font-weight:600;font-size:14px}
+.icon{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--t);color:#07090d;font:800 12px/1 system-ui,sans-serif;flex:none}
+.big{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}.big .tag{font-size:24px;align-self:center;gap:8px}.big .icon{width:34px;height:34px;font-size:18px}
 #actions{display:flex;flex-wrap:wrap;gap:8px}
 #coach{min-height:4.5em}
-#top li{display:grid;grid-template-columns:36px 64px 1fr auto;gap:8px;padding:5px 8px;border-radius:6px}
+#top li{display:grid;grid-template-columns:20px 56px 104px 1fr auto;align-items:center;gap:8px;padding:5px 8px;border-radius:6px}
 #top li.mine{background:#43241d}#top em{font-style:normal;color:var(--soft);font-size:14px}
 #topnote,.below p,#sources span,small{color:var(--soft);font-size:14px}
 .below{padding:36px max(16px,4vw,calc((100vw - 1240px)/2)) 56px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px 32px}
@@ -47,7 +49,7 @@ aside{background:var(--card);color:var(--ink);border-radius:12px;padding:20px;di
 #lines button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;border-width:1px 0 0;border-radius:0;padding:8px 4px;background:none}
 #lines small{flex:none;font-weight:400}#lines button:hover,#lines [aria-current]{color:var(--top)}
 #sheet{max-height:290px;overflow-y:auto}
-#sheet li{display:grid;grid-template-columns:32px 1fr 1fr 44px;padding:4px 0;border-top:1px solid var(--line)}
+#sheet li{display:grid;grid-template-columns:28px 1fr 1fr 40px 104px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
 #stats{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:12px}#stats b{display:block;font-size:32px;line-height:1.1}#stats span{font-size:14px;color:var(--soft)}
 #reset{margin-top:12px}
 label{display:block;margin:12px 0 4px;font-weight:600}select{width:100%;font-size:16px}
