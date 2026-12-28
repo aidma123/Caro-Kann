@@ -13,7 +13,7 @@ export const RATINGS = {
   Best: { icon: STAR, about: "the engine's top choice" },
   Excellent: { icon: THUMB, about: "almost as good as the top choice" },
   Good: { icon: CHECK, about: "solid, with something slightly better available" },
-  Tricky: { icon: "!?", about: "not the engine's favorite, but it sets a trap: a natural capture now goes badly wrong" },
+  Tricky: { icon: "!?", about: "not the engine's favorite, but it puts your opponent in a hard spot" },
   Forced: { icon: ARROW, about: "the only legal move" },
   Inaccuracy: { icon: "?!", about: "a small slip" },
   Miss: { icon: "×", about: "a missed chance to get a winning position" },
@@ -44,9 +44,16 @@ function isSacrifice(fen, uci) {
   return offered - (mv.captured ? WORTH[mv.captured] : 0) >= 2;
 }
 
-// After a playable second-choice move, is there a capture that looks like free material but loses?
+// Is there a capture that looks like free material but loses?
 // `before` and `after` are FENs around the move; `replies` is the engine's analysis of `after`.
-export const canBeTricky = grade => ["Excellent", "Good", "Inaccuracy"].includes(grade);
+export const canBeTricky = grade => ["Good", "Inaccuracy"].includes(grade);   // as chess.com defines it
+// A hard spot is a trap, or having just one good reply that isn't an obvious one.
+export const isHardSpot = (before, after, replies, movedTo) => setsTrap(before, after, replies) || oneGoodReply(after, replies, movedTo);
+export function oneGoodReply(after, { moves }, movedTo) {
+  if (moves.length < 4 || winChance(moves[0].value) - winChance(moves[1].value) < 10) return false;
+  const chess = new Chess(after), m = chess.moves({ verbose: true }).find(m => m.lan === moves[0].uci);
+  return !(m.captured && (m.to === movedTo || exchange(chess, m.to) >= 1));   // recaptures and free material are easy to find
+}
 export function setsTrap(before, after, replies) {
   const chess = new Chess(after), best = winChance(replies.moves[0].value);
   const bait = (c, m) => m && m.captured && exchange(c, m.to) >= 1;

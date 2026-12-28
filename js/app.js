@@ -2,7 +2,7 @@ import { Chess } from "../vendor/chess.js";
 import { LINES, OPENINGS, SOURCES, buildBook, positionKey, sourceLink } from "./book.js";
 import { lookup } from "./openings.js";
 import { ELO, Engine, formatScore } from "./engine.js";
-import { RATINGS, canBeTricky, judge, setsTrap } from "./rating.js";
+import { RATINGS, canBeTricky, isHardSpot, judge } from "./rating.js";
 import { Board } from "./board.js";
 
 const $ = id => document.getElementById(id);
@@ -217,7 +217,7 @@ async function rateMove(uci, before, options) {
   if (canBeTricky(v.grade) && !after.isGameOver()) {
     const replies = await engine.analyse(after.fen(), after.moves().length, 10).catch(() => null);
     if (t !== token) return null;
-    if (replies && setsTrap(before.fen(), after.fen(), replies)) v.grade = "Tricky";
+    if (replies && isHardSpot(before.fen(), after.fen(), replies, uci.slice(2, 4))) v.grade = "Tricky";
   }
   v.top = a.moves.map((m, i) => {
     const c = new Chess(before.fen()), { san } = c.move({ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4), promotion: m.uci[4] });

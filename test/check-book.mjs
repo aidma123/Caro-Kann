@@ -2,7 +2,7 @@
 // With --engine (plus opening names to limit it, such as "london kid"), also reports where Stockfish ranks each book move (slow).
 import { Chess } from "../vendor/chess.js";
 import { LINES, OPENINGS, SOURCES, buildBook, positionKey } from "../js/book.js";
-import { judge, setsTrap } from "../js/rating.js";
+import { canBeTricky, judge, oneGoodReply, setsTrap } from "../js/rating.js";
 import { lookup } from "../js/openings.js";
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
@@ -41,6 +41,11 @@ expect("forced", rate("7k/8/8/8/8/8/6q1/7K b - - 0 1", [["g2g1", 0]], "g2g1"), "
 const SHILLING = ["r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3", "r1bqkbnr/pppp1ppp/8/4p3/2BnP3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"];
 const reply = (uci, value) => ({ uci, value, mate: null });
 expect("trap", setsTrap(...SHILLING, { moves: [reply("f3d4", 100), reply("f3e5", -150)] }), true);
+expect("excellent is never tricky", canBeTricky("Excellent"), false);
+const hard = (best, rest, to) => oneGoodReply(SHILLING[1], { moves: [reply(best, 50), ...["a2a3", "h2h3", "b2b3"].map(u => reply(u, rest))] }, to);
+expect("one quiet good reply", hard("c2c3", -200, "d4"), true);
+expect("several good replies", hard("c2c3", 20, "d4"), false);
+expect("obvious recapture", hard("f3d4", -200, "d4"), false);
 expect("no trap", setsTrap(...SHILLING, { moves: [reply("f3d4", 100), reply("f3e5", 90)] }), false);
 
 if (process.argv.includes("--engine")) {
