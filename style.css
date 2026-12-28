@@ -45,7 +45,7 @@ main{display:grid;grid-template-columns:auto minmax(400px,1fr);gap:16px;padding:
 .icon svg{width:65%;height:65%}
 .badge svg{position:static;width:60%;height:60%}
 #eval.white{background:#373a40}.white #evalfill{background:var(--l)}.white #evaltext{color:#111}
-.arrows .setup{fill:#2f9e44d0}.arrows .second{fill:#2f9e4470}
+.arrows .setup{fill:#2f9e44d0}.arrows .second{fill:#495057c0}
 .arrows{position:absolute;inset:0;pointer-events:none;z-index:3;fill:#1c5fc2b8}
 
 .side{display:grid;grid-template-rows:minmax(0,1.9fr) minmax(130px,1fr) auto;gap:10px;height:calc(100vh - 76px)}
