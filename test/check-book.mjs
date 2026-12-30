@@ -30,6 +30,8 @@ for (const [moves, want] of [["e4 c6", "Caro-Kann Defense"], ["d4 d5 Bf4", "Quee
 const pgn = readPgn(Chess, `[Event "Live Chess"]\n[White "a<b"]\n[Black "?"]\n[Result "1-0"]\n\n1. e4 {[%clk 0:09:58]} 1... c6 $1 (1... e5 2. Nf3) 2. d4 d5 1-0\n\n[Event "Second"]\n\n1. c4 *`);
 if (pgn.moves.map(m => m.san).join(" ") !== "e4 c6 d4 d5" || pgn.white !== "a<b" || pgn.black !== "Black" || pgn.result !== "1-0" || pgn.more !== 1) fail(`PGN read as ${JSON.stringify(pgn)}`);
 if (readPgn(Chess, "1. e4 e5 2. Nf3").moves.length !== 3) fail("bare moves");
+const messy = readPgn(Chess, `[Event "Rated Rapid game"]\n[Site ""]\n[White "A (x) {y}"]\n[WhiteElo "1428"]\n1. e4! { [%clk 0:10:00] } { [%eval 0.2] } e5 $6 { Inaccuracy. } { x } ( 1... c5 { a } { b } ( 1... e6 ) 2. Nf3 ) 2. Nf3?! Nc6 ; to the end\n3. Bc4 Bc5 4. 0-0 Nf6 { a\nb } 1-0`);
+if (messy.moves.map(m => m.san).join(" ") !== "e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6" || messy.white !== "A (x) {y}" || messy.elo.w !== 1428) fail(`messy PGN read as ${JSON.stringify(messy)}`);
 for (const x of ["", "hello", "1. e4 e4", '[FEN "8/8/8/4k3/8/4K3/4P3/8 w - - 0 1"]\n\n1. Kd3 *']) { try { readPgn(Chess, x); fail(`accepted bad PGN: ${x}`); } catch (e) { if (!/PGN|custom/.test(e.message)) fail(e.message); } }
 const even = accuracy([15, 15, 15, 15]), slip = accuracy([15, 15, -100, -100]), blunder = accuracy([15, 15, -600, -600]);
 if (even.w !== 100 || even.b !== 100 || slip.b !== 100 || !(blunder.w < slip.w && slip.w < 100) || accuracy([15]).b !== null || accuracy([15, 15, -600, -600], [0, 0, 1, 0]).w !== 100) fail("accuracy");

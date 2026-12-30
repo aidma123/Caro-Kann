@@ -3,6 +3,17 @@ import { judge, winChance } from "./rating.js";
 
 export const SLIPS = ["Inaccuracy", "Miss", "Mistake", "Blunder"];
 
+// Leaves only the tags and the moves played. chess.js rejects some things that real exports have, such as two comments
+// in a row, and the review has no use for comments, side lines or marks.
+function plainPgn(text) {
+  const tags = [], rest = [];
+  for (const line of text.split("\n")) (/^\s*\[\w+\s+".*"\]\s*$/.test(line) ? tags : rest).push(line.trim());
+  let moves = rest.join("\n").replace(/\{[^}]*\}/g, " ").replace(/;.*$/gm, " ");
+  for (let last; last !== moves;) { last = moves; moves = moves.replace(/\([^()]*\)/g, " "); }
+  moves = moves.replace(/\$\d+/g, " ").replace(/[!?]+/g, " ").replace(/\b0-0-0\b/g, "O-O-O").replace(/\b0-0\b/g, "O-O").replace(/\s+/g, " ").trim();
+  return `${tags.join("\n")}\n\n${moves}`;
+}
+
 // Reads the first game of a PGN, or a bare list of moves. Throws an Error with a message for the user.
 export function readPgn(Chess, text) {
   text = text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n").trim();
@@ -11,7 +22,7 @@ export function readPgn(Chess, text) {
   if (starts.length > 1) text = text.slice(starts[0], starts[1]).trim();
   if (/^\[(FEN|SetUp)\s+"(?!0")/m.test(text)) throw new Error("This game starts from a custom position. Only games from the normal starting position can be reviewed.");
   const c = new Chess();
-  try { c.loadPgn(text); } catch { throw new Error("That doesn't look like a PGN. Copy the whole thing, from the first bracket or from move 1, and try again."); }
+  try { c.loadPgn(plainPgn(text)); } catch { throw new Error("That doesn't look like a PGN. Copy the whole thing, from the first bracket or from move 1, and try again."); }
   const moves = c.history({ verbose: true }).map(m => ({ san: m.san, from: m.from, to: m.to })), h = c.getHeaders(), tag = k => h[k] && !/^\?+$/.test(h[k]) ? h[k] : "";
   if (!moves.length) throw new Error("There are no moves in that PGN.");
   return { moves, white: tag("White") || "White", black: tag("Black") || "Black", result: tag("Result").replace("*", ""), elo: { w: +tag("WhiteElo") || null, b: +tag("BlackElo") || null }, more: starts.length - 1 };
