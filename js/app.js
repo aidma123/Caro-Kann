@@ -156,7 +156,7 @@ async function runReview() {
       if (t !== token) return;
       if (!a || !next) throw new Error("The engine stopped answering.");
       const v = rateFromScores(a, mv.lan, next.moves[0], before, hist[i - 1]?.to);
-      if (known(c)) Object.assign(v, { book: true, name: known(c).name, drop: 0 });
+      if (known(c)) Object.assign(v, { book: true, name: known(c).name });
       else if (h.was) v.grade = h.was;   // rated while you played: keep that answer
       else if (canBeTricky(v.grade) && !c.isGameOver()) {
         const replies = await engine.analyse(c.fen(), c.moves().length, 8);
@@ -169,8 +169,7 @@ async function runReview() {
       a = next; view = i + 1; draw(true);
     }
   } catch (e) { if (t === token) engineFailed(e); return; }
-  const drops = k => hist.filter((_, i) => i % 2 === k).map(h => h.v.drop);
-  G.review.acc = { w: accuracy(drops(0)), b: accuracy(drops(1)) };
+  G.review.acc = accuracy(hist.map(h => h.e), hist.map(h => !h.v.best));
   const losses = k => hist.filter((h, i) => i % 2 === k && !h.v.book).map(h => h.v.cp);
   G.review.est = { w: eloEstimate(losses(0), G.review.elo?.w), b: eloEstimate(losses(1), G.review.elo?.b) };
   phase = "review"; view = 0; save(); draw();

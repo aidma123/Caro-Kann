@@ -31,7 +31,8 @@ const pgn = readPgn(Chess, `[Event "Live Chess"]\n[White "a<b"]\n[Black "?"]\n[R
 if (pgn.moves.map(m => m.san).join(" ") !== "e4 c6 d4 d5" || pgn.white !== "a<b" || pgn.black !== "Black" || pgn.result !== "1-0" || pgn.more !== 1) fail(`PGN read as ${JSON.stringify(pgn)}`);
 if (readPgn(Chess, "1. e4 e5 2. Nf3").moves.length !== 3) fail("bare moves");
 for (const x of ["", "hello", "1. e4 e4", '[FEN "8/8/8/4k3/8/4K3/4P3/8 w - - 0 1"]\n\n1. Kd3 *']) { try { readPgn(Chess, x); fail(`accepted bad PGN: ${x}`); } catch (e) { if (!/PGN|custom/.test(e.message)) fail(e.message); } }
-if (accuracy([0, 0]) !== 100 || !(accuracy([0, 40]) < accuracy([0, 10])) || accuracy([]) !== null) fail("accuracy");
+const even = accuracy([15, 15, 15, 15]), slip = accuracy([15, 15, -100, -100]), blunder = accuracy([15, 15, -600, -600]);
+if (even.w !== 100 || even.b !== 100 || slip.b !== 100 || !(blunder.w < slip.w && slip.w < 100) || accuracy([15]).b !== null || accuracy([15, 15, -600, -600], [0, 0, 1, 0]).w !== 100) fail("accuracy");
 const cps = n => Array(12).fill(n);
 if (!(eloEstimate(cps(20)) > eloEstimate(cps(90))) || eloEstimate([1, 2]) !== null || Math.abs(eloEstimate(cps(20), 1200) - 1850) > 100) fail("elo estimate");
 // Rating rules, on hand-made scores.

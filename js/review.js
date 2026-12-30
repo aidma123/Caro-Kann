@@ -24,16 +24,29 @@ export function rateFromScores(lines, uci, next, fen, lastTo) {
   const moves = lines.moves.slice(0, 2), best = moves[0];
   if (!moves.some(m => m.uci === uci)) moves.push({ uci, value: Math.min(best.value, -next.value), mate: next.mate === null ? null : -next.mate });
   const v = judge({ depth: lines.depth, moves }, uci, fen, lastTo);
-  return { grade: v.grade, value: v.value, loss: v.loss, cp: Math.max(0, cap(best.value) - cap(v.value)), drop: Math.max(0, winChance(best.value) - winChance(v.value)) };
+  return { grade: v.grade, value: v.value, loss: v.loss, cp: Math.max(0, cap(best.value) - cap(v.value)) };
 }
 
-// 0-100 from how much winning chance each move gave up, using Lichess's published curve.
-// The harmonic mean pulls the score down when a few moves were very bad.
-const one = drop => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * drop) - 3.1669));
-export function accuracy(drops) {
-  if (!drops.length) return null;
-  const a = drops.map(one), mean = a.reduce((x, y) => x + y) / a.length, harmonic = a.length / a.reduce((t, x) => t + 1 / Math.max(x, 1), 0);
-  return Math.round((mean + harmonic) * 5) / 10;
+// Accuracy for both players, 0-100, the way Lichess works it out (lila's AccuracyPercent). `scores` is White's score in
+// centipawns after every half-move. Each move is scored by the winning chance it gave up. The result is the average of a
+// mean that counts tense stretches of the game more, and a harmonic mean, which very bad moves drag down.
+const one = drop => drop <= 0 ? 100 : Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * drop) - 3.1669 + 1));
+// `wasBest[i]` marks the engine's own top choice, which costs nothing: a quick search can like a move, then misjudge it.
+export function accuracy(scores, wasBest = []) {
+  const win = [15, ...scores].map(winChance), size = Math.max(2, Math.min(8, Math.floor(scores.length / 10)));
+  const tension = scores.map((_, i) => {
+    const from = Math.max(0, i - size + 2), w = win.slice(from, from + size), mean = w.reduce((a, b) => a + b) / w.length;
+    return Math.max(0.5, Math.min(12, Math.sqrt(w.reduce((t, x) => t + (x - mean) ** 2, 0) / w.length)));
+  });
+  const side = k => {
+    let n = 0, sum = 0, weight = 0, inverse = 0;
+    for (let i = k; i < scores.length; i += 2) {
+      const a = wasBest[i] ? 100 : one((win[i] - win[i + 1]) * (k ? -1 : 1));
+      n++; sum += a * tension[i]; weight += tension[i]; inverse += 1 / Math.max(1, a);
+    }
+    return n ? Math.round((sum / weight + n / inverse) * 5) / 10 : null;
+  };
+  return { w: side(0), b: side(1) };
 }
 
 // A rough playing-strength guess from the average centipawns lost per move, out of book. `rated` is the player's real
