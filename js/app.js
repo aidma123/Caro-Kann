@@ -164,7 +164,7 @@ async function runReview() {
         if (replies && isHardSpot(before, c.fen(), replies, mv.to)) v.grade = "Tricky";
       }
       const top = a.moves[0].uci;
-      if (top !== mv.lan) { const m = new Chess(before).move({ from: top.slice(0, 2), to: top.slice(2, 4), promotion: top[4] }); v.best = { san: m.san, from: m.from, to: m.to }; }
+      if (top !== mv.lan && !v.first) { const m = new Chess(before).move({ from: top.slice(0, 2), to: top.slice(2, 4), promotion: top[4] }); v.best = { san: m.san, from: m.from, to: m.to }; }
       h.v = v; h.e = next.moves[0].value * (c.turn() === "w" ? 1 : -1);
       a = next; view = i + 1; draw(true);
     }

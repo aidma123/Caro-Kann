@@ -2,9 +2,9 @@
 // With --engine (plus opening names to limit it, such as "london kid"), also reports where Stockfish ranks each book move (slow).
 import { Chess } from "../vendor/chess.js";
 import { LINES, OPENINGS, SOURCES, buildBook, positionKey } from "../js/book.js";
-import { canBeTricky, judge, oneGoodReply, setsTrap } from "../js/rating.js";
+import { canBeTricky, isHardSpot, judge, oneGoodReply, setsTrap } from "../js/rating.js";
 import { lookup } from "../js/openings.js";
-import { accuracy, eloEstimate, isOpen, readPgn } from "../js/review.js";
+import { accuracy, eloEstimate, isOpen, rateFromScores, readPgn } from "../js/review.js";
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 let bad = 0; const fail = m => { bad++; console.error("FAIL", m); };
@@ -36,6 +36,12 @@ if (even.w !== 100 || even.b !== 100 || slip.b !== 100 || !(blunder.w < slip.w &
 const cps = (n, len = 12) => Array(len).fill(n), est = eloEstimate(cps(20), 1200);
 if (!(eloEstimate(cps(20)) > eloEstimate(cps(90))) || eloEstimate([1, 2]) !== null || !(est > 1200 && est < 1700 && eloEstimate(cps(20, 40), 1200) > est)) fail("elo estimate");
 if (!isOpen(0, 50) || !isOpen(900, 100) || isOpen(700, 800) || isOpen(-700, -1e5)) fail("open game");
+// Famous moves the review once missed, with the scores a quick search gave them.
+const reached = moves => { const c = new Chess(); c.loadPgn(moves); return c.history({ verbose: true }).at(-1); };
+const famous = (moves, top, after) => { const m = reached(moves); return rateFromScores({ depth: 13, moves: top.map(([uci, value]) => ({ uci, value, mate: null })) }, m.lan, { value: -after, mate: null }, m.before).grade; };
+const MARSHALL = "1. d4 e6 2. e4 d5 3. Nc3 c5 4. Nf3 Nc6 5. exd5 exd5 6. Be2 Nf6 7. O-O Be7 8. Bg5 O-O 9. dxc5 Be6 10. Nd4 Bxc5 11. Nxe6 fxe6 12. Bg4 Qd6 13. Bh3 Rae8 14. Qd2 Bb4 15. Bxf6 Rxf6 16. Rad1 Qc5 17. Qe2 Bxc3 18. bxc3 Qxc3 19. Rxd5 Nd4 20. Qh5 Ref8 21. Re5 Rh6 22. Qg5 Rxh3 23. Rc5 Qg3";
+const EVERGREEN = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4 Bxb4 5. c3 Ba5 6. d4 exd4 7. O-O d3 8. Qb3 Qf6 9. e5 Qg6 10. Re1 Nge7 11. Ba3 b5 12. Qxb5 Rb8 13. Qa4 Bb6 14. Nbd2 Bb7 15. Ne4 Qf5 16. Bxd3 Qh5 17. Nf6+ gxf6 18. exf6 Rg8 19. Rad1 Qxf3 20. Rxe7+";
+for (const [name, got, want] of [["Marshall's Qg3", famous(MARSHALL, [["c3b4", 540], ["c3g3", 531]], 575), "Brilliant"], ["Evergreen Rxe7+", famous(EVERGREEN, [["e1e7", -70], ["d3e4", -441]], 469), "Great"]]) if (got !== want) fail(`${name}: ${got}`);
 // Rating rules, on hand-made scores.
 const rate = (fen, scores, uci, lastTo) => judge({ depth: 1, moves: scores.map(([uci, value]) => ({ uci, value, mate: null })) }, uci, fen, lastTo).grade;
 const expect = (what, got, want) => got === want || fail(`${what}: got ${got}, wanted ${want}`);
@@ -57,6 +63,7 @@ const hard = (best, rest, to) => oneGoodReply(SHILLING[1], { moves: [reply(best,
 expect("one quiet good reply", hard("c2c3", -200, "d4"), true);
 expect("several good replies", hard("c2c3", 20, "d4"), false);
 expect("obvious recapture", hard("f3d4", -200, "d4"), false);
+expect("hard spot while losing", isHardSpot(...SHILLING, { moves: [reply("f3d4", 400), reply("f3e5", -150)] }, "d4"), false);
 expect("no trap", setsTrap(...SHILLING, { moves: [reply("f3d4", 100), reply("f3e5", 90)] }), false);
 
 if (process.argv.includes("--engine")) {

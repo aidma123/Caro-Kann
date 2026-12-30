@@ -21,10 +21,15 @@ const cap = v => Math.max(-1000, Math.min(1000, v));
 
 // Rates a move from the engine's top lines before it and the score after it (`next`, for the side then to move).
 export function rateFromScores(lines, uci, next, fen, lastTo) {
-  const moves = lines.moves.slice(0, 2), best = moves[0];
-  if (!moves.some(m => m.uci === uci)) moves.push({ uci, value: Math.min(best.value, -next.value), mate: next.mate === null ? null : -next.mate });
-  const v = judge({ depth: lines.depth, moves }, uci, fen, lastTo);
-  return { grade: v.grade, value: v.value, loss: v.loss, cp: Math.max(0, cap(best.value) - cap(v.value)) };
+  let moves = lines.moves.slice(0, 2);
+  const best = moves[0], after = { uci, value: -next.value, mate: next.mate === null ? null : -next.mate };
+  if (best.uci !== uci) {
+    // The search after the move looks further, so a move that turns out better than the first pick becomes the best one.
+    if (after.value > best.value) moves = [after, ...moves.filter(m => m.uci !== uci)];
+    else if (!moves.some(m => m.uci === uci)) moves.push(after);
+  }
+  const v = judge({ depth: lines.depth, moves }, uci, fen, lastTo, after.value);
+  return { first: v.rank === 1, grade: v.grade, value: v.value, loss: v.loss, cp: Math.max(0, cap(best.value) - cap(v.value)) };
 }
 
 // Accuracy for both players, 0-100, the way Lichess works it out (lila's AccuracyPercent). `scores` is White's score in

@@ -47,27 +47,38 @@ function isSacrifice(fen, uci) {
 // Is there a capture that looks like free material but loses?
 // `before` and `after` are FENs around the move; `replies` is the engine's analysis of `after`.
 export const canBeTricky = grade => ["Good", "Inaccuracy"].includes(grade);   // as chess.com defines it
-// A hard spot is a trap, or having just one good reply that isn't an obvious one.
-export const isHardSpot = (before, after, replies, movedTo) => setsTrap(before, after, replies) || oneGoodReply(after, replies, movedTo);
+// A hard spot is a trap, or having just one good reply that isn't an obvious one. It is meant to be rare, so it doesn't
+// count when you are clearly losing anyway.
+export const isHardSpot = (before, after, replies, movedTo) =>
+  replies.moves[0].value <= 200 && (setsTrap(before, after, replies, movedTo) || oneGoodReply(after, replies, movedTo));
 export function oneGoodReply(after, { moves }, movedTo) {
-  if (moves.length < 4 || winChance(moves[0].value) - winChance(moves[1].value) < 10) return false;
+  if (moves.length < 4 || winChance(moves[0].value) - winChance(moves[1].value) < 15) return false;
   const chess = new Chess(after), m = chess.moves({ verbose: true }).find(m => m.lan === moves[0].uci);
   return !(m.captured && (m.to === movedTo || exchange(chess, m.to) >= 1));   // recaptures and free material are easy to find
 }
-export function setsTrap(before, after, replies) {
+// Captures on `movedTo` count only if you moved there without capturing: picking the wrong way to retake is no trap.
+export function setsTrap(before, after, replies, movedTo) {
   const chess = new Chess(after), best = winChance(replies.moves[0].value);
   const bait = (c, m) => m && m.captured && exchange(c, m.to) >= 1;
   let old = null;   // the same position with the opponent to move before your move, to skip bait that was already there
   try { old = new Chess(before.replace(/ [wb] /, s => s === " b " ? " w " : " b ").replace(/ \S+ (\d+ \d+)$/, " - $1")); } catch { /* no such position */ }
+  const start = new Chess(before), traded = !!movedTo && !!start.get(movedTo);
   const legal = new Map(chess.moves({ verbose: true }).map(m => [m.lan, m]));
   return replies.moves.some(r => {
     const m = legal.get(r.uci);
-    return best - winChance(r.value) >= 15 && bait(chess, m) && !(old && bait(old, old.moves({ verbose: true }).find(o => o.lan === m.lan)));
+    return best - winChance(r.value) >= 20 && bait(chess, m) && !(traded && m.to === movedTo) && !(old && bait(old, old.moves({ verbose: true }).find(o => o.lan === m.lan)));
   });
 }
 
+// Retaking, or a capture that simply wins material, is easy to find. An even trade or a sacrifice isn't.
+function isObviousCapture(fen, mv, lastTo) {
+  if (!mv.captured) return false;
+  return mv.to === lastTo || WORTH[mv.captured] - exchange(new Chess(mv.after), mv.to) >= 2;
+}
+
 // lastTo: square of the opponent's previous move, used to spot routine recaptures.
-export function judge(analysis, uci, fen, lastTo) {
+// after: the move's score from a search of the position it leads to, if there was one. That looks a move further.
+export function judge(analysis, uci, fen, lastTo, after = -Infinity) {
   const { moves, depth } = analysis, i = moves.findIndex(m => m.uci === uci), best = moves[0], mine = moves[i];
   const drop = winChance(best.value) - winChance(mine.value);
   let grade = i === 0 ? "Best" : drop < 2 ? "Excellent" : drop < 5 ? "Good" : drop < 10 ? "Inaccuracy" : drop < 20 ? "Mistake" : "Blunder";
@@ -76,9 +87,9 @@ export function judge(analysis, uci, fen, lastTo) {
   if (i === 0 && moves.length > 1) {
     const mv = new Chess(fen).move(uci);
     const alreadyWon = moves[1].value > 700;
-    if (!alreadyWon && mine.value > -50 && isSacrifice(fen, uci)) grade = "Brilliant";
+    if (!alreadyWon && Math.max(mine.value, after) > -100 && isSacrifice(fen, uci)) grade = "Brilliant";
     else if (!alreadyWon && winChance(best.value) - winChance(moves[1].value) >= 10
-      && !(mv.captured && (mv.to === lastTo || WORTH[mv.captured] >= 3))) grade = "Great";
+      && !isObviousCapture(fen, mv, lastTo)) grade = "Great";
   }
   return { rank: i + 1, of: moves.length, depth, grade, value: mine.value, mate: mine.mate,
     loss: best.mate === null && mine.mate === null ? best.value - mine.value : null };
