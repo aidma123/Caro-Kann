@@ -149,13 +149,13 @@ async function runReview() {
   phase = "reviewing"; view = 0; save(); draw();
   engine.forget();
   try {
-    let a = await look();
+    let a = await look(), earlier;
     for (const [i, h] of hist.entries()) {
       if (t !== token) return;
       const before = c.fen(), mv = c.move(h.san), next = await look();
       if (t !== token) return;
       if (!a || !next) throw new Error("The engine stopped answering.");
-      const v = rateFromScores(a, mv.lan, next.moves[0], before, hist[i - 1]?.to);
+      const v = rateFromScores(a, mv.lan, next.moves[0], before, hist[i - 1]?.to, earlier, hist[i - 1]?.v.grade);
       if (known(c)) Object.assign(v, { book: true, name: known(c).name });
       else if (h.was) v.grade = h.was;   // rated while you played: keep that answer
       else if (canBeTricky(v.grade) && !c.isGameOver()) {
@@ -166,7 +166,7 @@ async function runReview() {
       const top = a.moves[0].uci;
       if (top !== mv.lan && !v.first) { const m = new Chess(before).move({ from: top.slice(0, 2), to: top.slice(2, 4), promotion: top[4] }); v.best = { san: m.san, from: m.from, to: m.to }; }
       h.v = v; h.e = next.moves[0].value * (c.turn() === "w" ? 1 : -1);
-      a = next; view = i + 1; draw(true);
+      earlier = a.moves[0].value; a = next; view = i + 1; draw(true);
     }
   } catch (e) { if (t === token) engineFailed(e); return; }
   G.review.acc = accuracy(hist.map(h => h.e), hist.map(h => !h.v.best));
@@ -411,7 +411,7 @@ function draw(slide) {
   board.orient(me());
   $("eval").classList.toggle("white", me() === "w");
   const rv = G.review, seen = rv && plies ? v : null;
-  if (seen?.best && phase === "review" && !isBook && seen.grade !== "Excellent") arrows.push(seen.best);
+  if (seen?.best && phase === "review" && !isBook && !["Excellent", "Brilliant"].includes(seen.grade)) arrows.push(seen.best);
   const near = v && !busy && (rv ? true : mineAt >= plies - 2 && shown.get(mine.to)?.color === me());
   board.render(shown, { last, arrows, slide, badge: near && { sq: mine.to, text: isBook ? BOOKICON : RATINGS[rated(v.grade)].icon, tone: isBook ? "book" : tone(v.grade) } });
   status();
@@ -433,7 +433,7 @@ function draw(slide) {
     : `<p class="big">Your move</p><p>${G.game ? "Play any move. Book moves are named, and Stockfish ranks and rates the rest." : "Find the book move. Leave the book and Stockfish ranks and rates your move."}</p>`;
 
   let coach = "";
-  if (rv) coach = !seen || phase !== "review" ? "" : isBook ? `${esc(seen.name)}.` : seen.best && seen.grade !== "Excellent" ? `<span class="prefers">${icon("Best")} Best was <strong>${fig(seen.best.san)}</strong></span>` : "";
+  if (rv) coach = !seen || phase !== "review" ? "" : isBook ? `${esc(seen.name)}.` : seen.best && !["Excellent", "Brilliant"].includes(seen.grade) ? `<span class="prefers">${icon("Best")} Best was <strong>${fig(seen.best.san)}</strong></span>` : "";
   else if (ended) coach = (q.full && q.slips.length ? `<strong>Moves you missed:</strong> ${q.slips.map(esc).join(", ")}.<br>` : "") + (q.missed.length ? `<strong>${q.full ? "Practice this line" : "Lines to practice"}:</strong><span class="missed">${q.missed.map(id => `<button data-line="${id}">${esc(byId[id].name)}</button>`).join("")}</span>` : "Nothing missed.");
   else if (told) coach = `<strong>${fig(q.answer.san)}.</strong> ${esc(q.answer.note ?? "")}${cite(q.answer.src)}`;
   else if (q && phase === "you") coach = q.n > 1 ? `Score so far: ${q.right} of ${q.n - 1}.` : "Good luck!";

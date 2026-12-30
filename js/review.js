@@ -20,7 +20,8 @@ export function readPgn(Chess, text) {
 const cap = v => Math.max(-1000, Math.min(1000, v));
 
 // Rates a move from the engine's top lines before it and the score after it (`next`, for the side then to move).
-export function rateFromScores(lines, uci, next, fen, lastTo) {
+// `earlier` is the engine's top score for the opponent before their last move, to tell whether that move was a mistake; `theirGrade` is its rating.
+export function rateFromScores(lines, uci, next, fen, lastTo, earlier, theirGrade) {
   let moves = lines.moves.slice(0, 2);
   const best = moves[0], after = { uci, value: -next.value, mate: next.mate === null ? null : -next.mate };
   if (best.uci !== uci) {
@@ -28,7 +29,8 @@ export function rateFromScores(lines, uci, next, fen, lastTo) {
     if (after.value > best.value) moves = [after, ...moves.filter(m => m.uci !== uci)];
     else if (!moves.some(m => m.uci === uci)) moves.push(after);
   }
-  const v = judge({ depth: lines.depth, moves }, uci, fen, lastTo, after.value);
+  const v = judge({ depth: lines.depth, moves }, uci, fen, lastTo, { after: after.value,
+    ...earlier !== undefined && { gift: winChance(best.value) - winChance(-earlier), wasWinning: earlier <= -150, theyMissed: theirGrade === "Miss" } });
   return { first: v.rank === 1, grade: v.grade, value: v.value, loss: v.loss, cp: Math.max(0, cap(best.value) - cap(v.value)) };
 }
 
@@ -58,11 +60,11 @@ export function accuracy(scores, wasBest = []) {
 export const isOpen = (before, after) => [before, after].some(v => Math.abs(winChance(v) - 50) < 40);
 
 // A rough playing-strength guess from the average centipawns lost per move, over out-of-book moves while the game was
-// open. One game says little, so it starts from the player's real rating (`rated`, else 1500) and only moves part of the
-// way: a quarter after about 13 moves, half after 40.
+// open. It starts from the player's real rating (`rated`, else 1500). An accurate game can just be an easy one, so good
+// play raises it slowly: half of the way after 40 moves. Bad play is clearer evidence, and pulls it down quickly.
 export function eloEstimate(losses, rated) {
   const n = losses.length, start = rated || 1500;
   if (n < 5) return null;
-  const played = 3100 * Math.exp(-0.01 * losses.reduce((a, b) => a + b, 0) / n);
-  return Math.round(Math.max(100, start + (played - start) * n / (n + 40)) / 50) * 50;
+  const played = 3500 * Math.exp(-0.01 * losses.reduce((a, b) => a + b, 0) / n) - 400;
+  return Math.round(Math.max(100, start + (played - start) * n / (n + (played > start ? 40 : 5))) / 50) * 50;
 }

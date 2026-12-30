@@ -8,7 +8,7 @@ const ARROW = svg('<path fill="none" stroke="currentColor" stroke-width="3.400" 
 const CHECK = svg('<path fill="none" stroke="currentColor" stroke-width="3.800" stroke-linecap="round" stroke-linejoin="round" d="M3 10.800l4.600 4.700L17 5"/>');
 
 export const RATINGS = {
-  Brilliant: { icon: "!!", about: "the best move on the board, and it gives up material" },
+  Brilliant: { icon: "!!", about: "a sacrifice that works" },
   Great: { icon: "!", about: "the only move that keeps your position this good" },
   Best: { icon: STAR, about: "the engine's top choice" },
   Excellent: { icon: THUMB, about: "almost as good as the top choice" },
@@ -41,6 +41,13 @@ function isSacrifice(fen, uci) {
   const chess = new Chess(fen), mv = chess.move(uci);
   const squares = new Set(chess.moves({ verbose: true }).filter(m => m.captured && m.captured !== "p").map(m => m.to));
   const offered = Math.max(0, ...[...squares].map(s => exchange(chess, s)));
+  // Leaving one piece to be taken while the moved piece attacks something worth more is a counterattack, not a sacrifice.
+  if (exchange(chess, mv.to) < 2) {
+    try {
+      const mine = new Chess(chess.fen().replace(/ [wb] /, s => s === " b " ? " w " : " b ").replace(/ \S+ (\d+ \d+)$/, " - $1"));
+      if (mine.moves({ verbose: true }).some(m => m.from === mv.to && m.captured && WORTH[m.captured] - WORTH[m.piece] > offered)) return false;
+    } catch { /* the move gives check */ }
+  }
   return offered - (mv.captured ? WORTH[mv.captured] : 0) >= 2;
 }
 
@@ -48,9 +55,9 @@ function isSacrifice(fen, uci) {
 // `before` and `after` are FENs around the move; `replies` is the engine's analysis of `after`.
 export const canBeTricky = grade => ["Good", "Inaccuracy"].includes(grade);   // as chess.com defines it
 // A hard spot is a trap, or having just one good reply that isn't an obvious one. It is meant to be rare, so it doesn't
-// count when you are clearly losing anyway.
+// count when you are worse anyway.
 export const isHardSpot = (before, after, replies, movedTo) =>
-  replies.moves[0].value <= 200 && (setsTrap(before, after, replies, movedTo) || oneGoodReply(after, replies, movedTo));
+  replies.moves[0].value <= 100 && (setsTrap(before, after, replies, movedTo) || oneGoodReply(after, replies, movedTo));
 export function oneGoodReply(after, { moves }, movedTo) {
   if (moves.length < 4 || winChance(moves[0].value) - winChance(moves[1].value) < 15) return false;
   const chess = new Chess(after), m = chess.moves({ verbose: true }).find(m => m.lan === moves[0].uci);
@@ -76,20 +83,29 @@ function isObviousCapture(fen, mv, lastTo) {
   return mv.to === lastTo || WORTH[mv.captured] - exchange(new Chess(mv.after), mv.to) >= 2;
 }
 
+const mineOf = ({ moves }, uci) => moves.find(m => m.uci === uci).value;
+
 // lastTo: square of the opponent's previous move, used to spot routine recaptures.
 // after: the move's score from a search of the position it leads to, if there was one. That looks a move further.
-export function judge(analysis, uci, fen, lastTo, after = -Infinity) {
+// gift: how much winning chance the opponent's last move gave away, if known; `wasWinning`: you were winning before it.
+// `theyMissed`: that move was itself a Miss. Chess.com doesn't seem to give a Miss straight after another.
+export function judge(analysis, uci, fen, lastTo, { after = mineOf(analysis, uci), gift, wasWinning = false, theyMissed = false } = {}) {
   const { moves, depth } = analysis, i = moves.findIndex(m => m.uci === uci), best = moves[0], mine = moves[i];
   const drop = winChance(best.value) - winChance(mine.value);
   let grade = i === 0 ? "Best" : drop < 2 ? "Excellent" : drop < 5 ? "Good" : drop < 10 ? "Inaccuracy" : drop < 20 ? "Mistake" : "Blunder";
   if (moves.length === 1) grade = "Forced";
-  else if (drop >= 10 && best.value >= 200 && Math.abs(mine.value) < 100) grade = "Miss";
-  if (i === 0 && moves.length > 1) {
-    const mv = new Chess(fen).move(uci);
-    const alreadyWon = moves[1].value > 700;
-    if (!alreadyWon && Math.max(mine.value, after) > -100 && isSacrifice(fen, uci)) grade = "Brilliant";
-    else if (!alreadyWon && winChance(best.value) - winChance(moves[1].value) >= 10
-      && !isObviousCapture(fen, mv, lastTo)) grade = "Great";
+  else if (gift === undefined && drop >= 10 && best.value >= 200 && Math.abs(mine.value) < 100) grade = "Miss";
+  // Like chess.com: failing to punish the opponent's mistake is a Miss, however bad the move.
+  else if (gift >= 5 && drop >= 10 && best.value >= (theyMissed ? Infinity : 100) && !wasWinning) grade = "Miss";
+  if (after < -9e4 && best.value > -9e4 && ["Excellent", "Good", "Inaccuracy"].includes(grade)) grade = "Mistake";   // walks into mate
+  // Small slips stop mattering once the game is clearly won or lost, before and after the move.
+  if (grade === "Inaccuracy" && Math.min(best.value, mine.value) >= 450 || grade === "Inaccuracy" && Math.max(best.value, mine.value) <= -450) grade = "Good";
+  const other = moves.find((_, j) => j !== i);
+  if (drop < 5 && other) {
+    const mv = new Chess(fen).move(uci), alreadyWon = other.value > 700;
+    if (other.value < 900 && Math.max(mine.value, after) > -100 && isSacrifice(fen, uci)) grade = "Brilliant";
+    else if (i === 0 && !alreadyWon && !mv.san.endsWith("#") && winChance(best.value) - winChance(other.value) >= 10
+      && (gift >= 5 || !isObviousCapture(fen, mv, lastTo))) grade = "Great";
   }
   return { rank: i + 1, of: moves.length, depth, grade, value: mine.value, mate: mine.mate,
     loss: best.mate === null && mine.mate === null ? best.value - mine.value : null };

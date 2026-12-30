@@ -42,13 +42,24 @@ const famous = (moves, top, after) => { const m = reached(moves); return rateFro
 const MARSHALL = "1. d4 e6 2. e4 d5 3. Nc3 c5 4. Nf3 Nc6 5. exd5 exd5 6. Be2 Nf6 7. O-O Be7 8. Bg5 O-O 9. dxc5 Be6 10. Nd4 Bxc5 11. Nxe6 fxe6 12. Bg4 Qd6 13. Bh3 Rae8 14. Qd2 Bb4 15. Bxf6 Rxf6 16. Rad1 Qc5 17. Qe2 Bxc3 18. bxc3 Qxc3 19. Rxd5 Nd4 20. Qh5 Ref8 21. Re5 Rh6 22. Qg5 Rxh3 23. Rc5 Qg3";
 const EVERGREEN = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4 Bxb4 5. c3 Ba5 6. d4 exd4 7. O-O d3 8. Qb3 Qf6 9. e5 Qg6 10. Re1 Nge7 11. Ba3 b5 12. Qxb5 Rb8 13. Qa4 Bb6 14. Nbd2 Bb7 15. Ne4 Qf5 16. Bxd3 Qh5 17. Nf6+ gxf6 18. exf6 Rg8 19. Rad1 Qxf3 20. Rxe7+";
 for (const [name, got, want] of [["Marshall's Qg3", famous(MARSHALL, [["c3b4", 540], ["c3g3", 531]], 575), "Brilliant"], ["Evergreen Rxe7+", famous(EVERGREEN, [["e1e7", -70], ["d3e4", -441]], 469), "Great"]]) if (got !== want) fail(`${name}: ${got}`);
+// How chess.com rated four moves of a real game, with the scores our engine gives: the brilliant sacrifice that isn't
+// quite the top move, the only good reply to a mistake, a Miss for not punishing one, and walking into mate.
+const slip2 = (moves, top, after, earlier, theirs) => { const c = new Chess(); c.loadPgn(moves); const m = c.history({ verbose: true }).at(-1);
+  return rateFromScores({ depth: 13, moves: top.map(([uci, value]) => ({ uci, value, mate: null })) }, m.lan, { value: -after, mate: null }, m.before, undefined, earlier, theirs).grade; };
+const REAL = "1. d4 d5 2. Nc3 Nf6 3. Nf3 Nc6 4. Bf4 e6 5. e3 Bb4 6. Bb5 Bd7 7. Ng5 O-O 8. Bd3 e5 9. Bxh7+ Nxh7 10. dxe5 Nxg5 11. Bxg5 Nxe5 12. Qd2 Nc4 13. Qxd5 c6 14. Qxc4 Qxg5 15. Qxb4 Rfe8 16. O-O b5 17. Rad1 c5 18. Qb3 c4 19. Qa3 a5 20. Rxd7 b4 21. Qxb4 axb4 22. Ne4 Qf5 23. Nd6 Qxd7 24. Nxc4 Red8 25. Ne5 Qd1 26. Rxd1";
+const upTo = san => REAL.slice(0, REAL.indexOf(san) + san.length);
+for (const [san, want, ...rest] of [["Qd1", "Brilliant", [["d7b7", 755], ["d7a4", 713]], 627, -572, "Good"], ["Nxh7", "Great", [["f6h7", 440], ["g8h8", 42]], 395, 206, "Miss"],
+  ["Bxh7+", "Miss", [["d4e5", 206], ["f4e5", 63]], -440, 29, "Blunder"], ["Qb3", "Blunder", [["b4f4", 298], ["c3e4", 183]], -19, 160, "Miss"], ["26. Rxd1", "Mistake", [["e5c6", -627], ["h2h3", -659]], -99999, 755, "Brilliant"]]) {
+  const got = slip2(upTo(san), ...rest); if (got !== want) fail(`${san}: ${got}, chess.com says ${want}`);
+}
+if (eloEstimate(Array(21).fill(205), 291) !== 100) fail("rough game rating");
 // Rating rules, on hand-made scores.
 const rate = (fen, scores, uci, lastTo) => judge({ depth: 1, moves: scores.map(([uci, value]) => ({ uci, value, mate: null })) }, uci, fen, lastTo).grade;
 const expect = (what, got, want) => got === want || fail(`${what}: got ${got}, wanted ${want}`);
 const FISCHER = "r3r1k1/pp3pbp/1qp3p1/2B5/2BP2b1/Q1n2N2/P4PPP/3R1K1R b - - 5 17", OPEN = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
 expect("queen sacrifice", rate(FISCHER, [["g4e6", 150], ["c3b5", -100]], "g4e6"), "Brilliant");
 expect("losing sacrifice", rate(FISCHER, [["g4e6", -300], ["c3b5", -310]], "g4e6"), "Best");
-expect("second-best sacrifice", rate(FISCHER, [["c3b5", 155], ["g4e6", 150]], "g4e6"), "Excellent");
+expect("second-best sacrifice", rate(FISCHER, [["c3b5", 155], ["g4e6", 150]], "g4e6"), "Brilliant");
 expect("only good move", rate(OPEN, [["e7e5", 0], ["c7c6", -200]], "e7e5"), "Great");
 [[0, "Best"], [-10, "Excellent"], [-40, "Good"], [-80, "Inaccuracy"], [-160, "Mistake"], [-400, "Blunder"]].forEach(([v, want]) =>
   expect(`score ${v}`, rate(OPEN, v ? [["e7e5", 0], ["d7d5", 0], ["c7c6", v]] : [["c7c6", 0], ["e7e5", 0]], "c7c6"), want));
