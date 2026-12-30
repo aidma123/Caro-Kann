@@ -4,7 +4,7 @@ import { Chess } from "../vendor/chess.js";
 import { LINES, OPENINGS, SOURCES, buildBook, positionKey } from "../js/book.js";
 import { canBeTricky, judge, oneGoodReply, setsTrap } from "../js/rating.js";
 import { lookup } from "../js/openings.js";
-import { accuracy, eloEstimate, readPgn } from "../js/review.js";
+import { accuracy, eloEstimate, isOpen, readPgn } from "../js/review.js";
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 let bad = 0; const fail = m => { bad++; console.error("FAIL", m); };
@@ -33,8 +33,9 @@ if (readPgn(Chess, "1. e4 e5 2. Nf3").moves.length !== 3) fail("bare moves");
 for (const x of ["", "hello", "1. e4 e4", '[FEN "8/8/8/4k3/8/4K3/4P3/8 w - - 0 1"]\n\n1. Kd3 *']) { try { readPgn(Chess, x); fail(`accepted bad PGN: ${x}`); } catch (e) { if (!/PGN|custom/.test(e.message)) fail(e.message); } }
 const even = accuracy([15, 15, 15, 15]), slip = accuracy([15, 15, -100, -100]), blunder = accuracy([15, 15, -600, -600]);
 if (even.w !== 100 || even.b !== 100 || slip.b !== 100 || !(blunder.w < slip.w && slip.w < 100) || accuracy([15]).b !== null || accuracy([15, 15, -600, -600], [0, 0, 1, 0]).w !== 100) fail("accuracy");
-const cps = n => Array(12).fill(n);
-if (!(eloEstimate(cps(20)) > eloEstimate(cps(90))) || eloEstimate([1, 2]) !== null || Math.abs(eloEstimate(cps(20), 1200) - 1850) > 100) fail("elo estimate");
+const cps = (n, len = 12) => Array(len).fill(n), est = eloEstimate(cps(20), 1200);
+if (!(eloEstimate(cps(20)) > eloEstimate(cps(90))) || eloEstimate([1, 2]) !== null || !(est > 1200 && est < 1700 && eloEstimate(cps(20, 40), 1200) > est)) fail("elo estimate");
+if (!isOpen(0, 50) || !isOpen(900, 100) || isOpen(700, 800) || isOpen(-700, -1e5)) fail("open game");
 // Rating rules, on hand-made scores.
 const rate = (fen, scores, uci, lastTo) => judge({ depth: 1, moves: scores.map(([uci, value]) => ({ uci, value, mate: null })) }, uci, fen, lastTo).grade;
 const expect = (what, got, want) => got === want || fail(`${what}: got ${got}, wanted ${want}`);

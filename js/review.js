@@ -49,10 +49,15 @@ export function accuracy(scores, wasBest = []) {
   return { w: side(0), b: side(1) };
 }
 
-// A rough playing-strength guess from the average centipawns lost per move, out of book. `rated` is the player's real
-// rating when the PGN has one: a single game says little by itself, so the guess is then pulled halfway to it.
+// Was the game still open around this move? Not when one side had a 90% winning chance both before and after it.
+export const isOpen = (before, after) => [before, after].some(v => Math.abs(winChance(v) - 50) < 40);
+
+// A rough playing-strength guess from the average centipawns lost per move, over out-of-book moves while the game was
+// open. One game says little, so it starts from the player's real rating (`rated`, else 1500) and only moves part of the
+// way: a quarter after about 13 moves, half after 40.
 export function eloEstimate(losses, rated) {
-  if (losses.length < 10) return null;
-  const raw = 3100 * Math.exp(-0.01 * losses.reduce((a, b) => a + b, 0) / losses.length);
-  return Math.round(Math.max(100, rated ? (raw + rated) / 2 : raw) / 50) * 50;
+  const n = losses.length, start = rated || 1500;
+  if (n < 5) return null;
+  const played = 3100 * Math.exp(-0.01 * losses.reduce((a, b) => a + b, 0) / n);
+  return Math.round(Math.max(100, start + (played - start) * n / (n + 40)) / 50) * 50;
 }

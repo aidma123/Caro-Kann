@@ -3,7 +3,7 @@ import { LINES, OPENINGS, SOURCES, buildBook, positionKey, sourceLink } from "./
 import { lookup } from "./openings.js";
 import { ELO, Engine, formatScore } from "./engine.js";
 import { RATINGS, canBeTricky, isHardSpot, judge } from "./rating.js";
-import { SLIPS, accuracy, eloEstimate, rateFromScores, readPgn } from "./review.js";
+import { SLIPS, accuracy, eloEstimate, isOpen, rateFromScores, readPgn } from "./review.js";
 import { Board } from "./board.js";
 
 const $ = id => document.getElementById(id);
@@ -170,7 +170,7 @@ async function runReview() {
     }
   } catch (e) { if (t === token) engineFailed(e); return; }
   G.review.acc = accuracy(hist.map(h => h.e), hist.map(h => !h.v.best));
-  const losses = k => hist.filter((h, i) => i % 2 === k && !h.v.book).map(h => h.v.cp);
+  const losses = k => hist.filter((h, i) => i % 2 === k && !h.v.book && isOpen(hist[i - 1]?.e ?? 15, h.e)).map(h => h.v.cp);
   G.review.est = { w: eloEstimate(losses(0), G.review.elo?.w), b: eloEstimate(losses(1), G.review.elo?.b) };
   phase = "review"; view = 0; save(); draw();
 }
@@ -513,7 +513,7 @@ function report(plies) {
     <tr class="acc"><th scope="row">Accuracy</th><td><b class="w">${acc.w ?? "–"}</b></td><td></td><td><b class="b">${acc.b ?? "–"}</b></td></tr>
     ${["Brilliant", "Great", "Best", "Excellent", "Good", "Tricky", "Book", "Forced", "Inaccuracy", "Mistake", "Miss", "Blunder"].map(g => `<tr class="count" data-tone="${g === "Book" ? "book" : tone(g)}"><th scope="row">${g}</th><td>${count(0, g)}</td><td>${g === "Book" ? BOOKICONTAG : icon(g)}</td><td>${count(1, g)}</td></tr>`).join("")}
     <tr class="acc rating"><th scope="row">Game Rating<small>Elo estimate</small></th>${["w", "b"].map(k => `<td><b class="${k}">${est?.[k] ?? "–"}</b>${elo?.[k] ? `<small>rated ${elo[k]}</small>` : ""}</td>`).join("<td></td>")}</tr></tbody></table>
-    <p>Accuracy uses Lichess's formula, so it won't match chess.com's exactly. Game Rating is a rough guess from this one game${elo?.w || elo?.b ? ", averaged with the player's real rating" : ""}, and needs at least 10 moves out of book.</p>
+    <p>Accuracy uses Lichess's formula, so it won't match chess.com's exactly. Game Rating is a rough guess: it starts from ${elo?.w || elo?.b ? "the rating in the PGN" : "1500"} and moves toward how well you played while the game was still open.</p>
     <h3>Move by move</h3><table class="moves"><thead><tr><th></th><th>${esc(white)}</th><th>${esc(black)}</th></tr></thead><tbody>${side(0).map((_, r) => `<tr><td>${r + 1}.</td>${[2 * r, 2 * r + 1].map(i => G.hist[i] ? `<td>${row(G.hist[i], i + 1)}</td>` : "<td></td>").join("")}</tr>`).join("")}</tbody></table>`;
 }
 
