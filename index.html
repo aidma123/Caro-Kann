@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Caro-Kann trainer</title>
-<meta name="claude:search" content="Chess opening trainer for the Caro-Kann Defense, London System and King's Indian, played on a grey board in a dark desktop chess app layout modeled on En Croissant. The player drills lines taught in GothamChess and ChessPage1 videos with arrows for your next two moves; Stockfish ranks each move outside the book and rates it from brilliant to blunder. There is also a quiz mode (ten positions, or one full line from memory), and a regular game against Stockfish at an adjustable Elo. Also called an opening drill or repertoire trainer.">
+<meta name="claude:search" content="Chess opening trainer for the Caro-Kann Defense, London System and King's Indian, played on a grey board in a dark desktop chess app layout modeled on En Croissant. The player drills lines taught in GothamChess and ChessPage1 videos with arrows for your next two moves; Stockfish ranks each move outside the book and rates it from brilliant to blunder. There is also a quiz mode (ten positions, or one full line from memory), a game review with accuracy scores for any imported PGN, and a regular game against Stockfish at an adjustable Elo. Also called an opening drill or repertoire trainer.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -39,6 +39,13 @@
           <div id="verdict" aria-live="polite"></div>
           <p id="coach"></p>
           <div id="actions"></div>
+          <form id="import" hidden>
+            <label for="pgn">Paste a PGN</label>
+            <textarea id="pgn" rows="6" spellcheck="false" placeholder="1. e4 c6 2. d4 d5 …"></textarea>
+            <p id="pgnerror" role="alert"></p>
+            <div><button class="main">Review this game</button><label class="pickfile">Open a .pgn file<input type="file" id="pgnfile" accept=".pgn,.txt,text/plain,application/x-chess-pgn"></label><button type="button" id="lastgame">Review my last game</button></div>
+          </form>
+          <div id="report" hidden></div>
           <div id="newgame" hidden><span>New game as</span><button data-side="w">White</button><button data-side="b">Black</button><button data-side="r">Random</button></div>
           <div id="newquiz" hidden><span>Quiz</span><button data-full="">Single moves</button><button data-full="1">Full line</button><span class="row"></span><button data-of="all">Everything</button><button data-of="caro">Caro-Kann</button><button data-of="london">London</button><button data-of="kid">King's Indian</button></div>
           <label class="check" id="arrowbox"><input type="checkbox" id="arrows" checked> Show my next two moves</label>
@@ -47,7 +54,7 @@
             <ol id="top"></ol>
             <button id="more" hidden></button>
           </div>
-          <div class="card pad">
+          <div class="card pad" id="elocard">
             <label for="elo">Opponent Elo <output id="elotext" for="elo">1600</output></label>
             <input type="range" id="elo" min="400" max="3200" step="50" value="1600">
             <p>How strong Stockfish plays in regular games, and once you play on past the book. Ratings always use full strength.</p>

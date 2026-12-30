@@ -3,6 +3,7 @@ import { LINES, OPENINGS, SOURCES, buildBook, positionKey, sourceLink } from "./
 import { lookup } from "./openings.js";
 import { ELO, Engine, formatScore } from "./engine.js";
 import { RATINGS, canBeTricky, isHardSpot, judge } from "./rating.js";
+import { SLIPS, accuracy, eloEstimate, rateFromScores, readPgn } from "./review.js";
 import { Board } from "./board.js";
 
 const $ = id => document.getElementById(id);
@@ -34,14 +35,14 @@ const board = new Board($("board"), {
   onMove: (from, to, slide) => yourMove(from, to, slide),
   // Touching one of your pieces gets you unstuck: back to the live position, and past a wrong book move.
   wake: s => {
-    if (view !== null && phase !== "done") go(Infinity);
+    if (view !== null && phase !== "done" && !G.review) go(Infinity);
     if (phase === "choose" && chess.get(s)?.color === me()) takeBack(true);
   },
 });
 
-// G.game is your color in a regular game, and unset while drilling lines.
-const opening = () => G.game ? "game" : byId[G.line]?.opening ?? "caro";
-const me = () => G.game ?? OPENINGS[opening()].side;
+// G.game is your color in a regular game, G.review is set in a game review, and neither while drilling lines.
+const opening = () => G.review ? "review" : G.game ? "game" : byId[G.line]?.opening ?? "caro";
+const me = () => G.review?.side ?? G.game ?? OPENINGS[opening()].side;
 const tab = () => G.quiz ? "quiz" : opening();
 const known = c => lookup(positionKey(c.fen()));
 const entries = () => Object.values(books[opening()]?.get(positionKey(chess.fen())) ?? {});
@@ -130,14 +131,67 @@ function nextInLine() {
 }
 function endQuiz() { token++; G.quiz.result = "end"; phase = "done"; view = null; save(); draw(); }
 
+/* A review is G.review = { white, black, result, side, acc: { w, b } once finished, error }, with a rating in every
+   G.hist entry's v and White's score after the move in e. Without moves it is the import page. */
+function openReview(game, moves = []) {
+  token++; repeatTry = false; view = null; chess = new Chess();
+  G = { line: null, surprise: false, hist: [], playOn: true, clean: false, review: { side: "w", ...game } };
+  for (const m of moves) { push(m.san); if (m.v?.grade) G.hist.at(-1).was = rated(m.v.grade); }
+  if (!moves.length) { phase = "review"; save(); draw(); return; }
+  runReview();
+}
+async function runReview() {
+  const t = token, hist = G.hist, c = new Chess(), depth = +$("depth").value;
+  const look = async () => {
+    if (c.isGameOver()) return { depth, moves: [{ uci: "", value: c.isCheckmate() ? -1e5 : 0, mate: c.isCheckmate() ? 0 : null }] };
+    return engine.analyse(c.fen(), Math.min(2, c.moves().length), depth);
+  };
+  phase = "reviewing"; view = 0; save(); draw();
+  engine.forget();
+  try {
+    let a = await look();
+    for (const [i, h] of hist.entries()) {
+      if (t !== token) return;
+      const before = c.fen(), mv = c.move(h.san), next = await look();
+      if (t !== token) return;
+      if (!a || !next) throw new Error("The engine stopped answering.");
+      const v = rateFromScores(a, mv.lan, next.moves[0], before, hist[i - 1]?.to);
+      if (known(c)) Object.assign(v, { book: true, name: known(c).name, drop: 0 });
+      else if (h.was) v.grade = h.was;   // rated while you played: keep that answer
+      else if (canBeTricky(v.grade) && !c.isGameOver()) {
+        const replies = await engine.analyse(c.fen(), c.moves().length, 8);
+        if (t !== token) return;
+        if (replies && isHardSpot(before, c.fen(), replies, mv.to)) v.grade = "Tricky";
+      }
+      const top = a.moves[0].uci;
+      if (top !== mv.lan) { const m = new Chess(before).move({ from: top.slice(0, 2), to: top.slice(2, 4), promotion: top[4] }); v.best = { san: m.san, from: m.from, to: m.to }; }
+      h.v = v; h.e = next.moves[0].value * (c.turn() === "w" ? 1 : -1);
+      a = next; view = i + 1; draw(true);
+    }
+  } catch (e) { if (t === token) engineFailed(e); return; }
+  const drops = k => hist.filter((_, i) => i % 2 === k).map(h => h.v.drop);
+  G.review.acc = { w: accuracy(drops(0)), b: accuracy(drops(1)) };
+  const losses = k => hist.filter((h, i) => i % 2 === k && !h.v.book).map(h => h.v.cp);
+  G.review.est = { w: eloEstimate(losses(0), G.review.elo?.w), b: eloEstimate(losses(1), G.review.elo?.b) };
+  phase = "review"; view = 0; save(); draw();
+}
+function importPgn(text) {
+  try { const { moves, ...game } = readPgn(Chess, text); const mine = store.get("name", ""); openReview({ ...game, side: mine && mine === game.black ? "b" : mine && mine === game.white ? "w" : G.review?.side ?? "w" }, moves); }
+  catch (e) { $("pgnerror").textContent = e.message; }
+}
+const resultOf = () => G.resigned ? (me() === "w" ? "0-1" : "1-0") : chess.isCheckmate() ? (chess.turn() === "w" ? "0-1" : "1-0") : chess.isGameOver() ? "1/2-1/2" : "";
+function reviewPlayed(g) { openReview({ white: g.names[0], black: g.names[1], result: g.result, side: g.side }, g.moves); }
+
 // Picks up a saved game. Returns false if there is none.
 function resume(g) {
   try {
-    if (!g.game && (!g.hist.length || !byId[g.line])) return false;
+    if (g.review && !g.hist.length) { openReview(); return true; }
+    if (!g.game && !g.review && (!g.hist.length || !byId[g.line])) return false;
     const c = new Chess(); g.hist.forEach(h => c.move(h.san));
     token++; view = null; repeatTry = false; chess = c; G = g;
   } catch { return false; }
-  if (G.quiz?.result) { phase = G.quiz.result === "end" ? "done" : "answered"; draw(); }
+  if (G.review) { if (G.review.acc) { phase = "review"; view = 0; draw(); } else runReview(); }
+  else if (G.quiz?.result) { phase = G.quiz.result === "end" ? "done" : "answered"; draw(); }
   else if (G.resigned) finish(); else if (chess.turn() === me() && !chess.isGameOver()) yourTurn(); else theirTurn();
   return true;
 }
@@ -276,6 +330,10 @@ async function yourMove(from, to, slide) {
 
 function finish(slide) {
   phase = "done";
+  if (G.game && G.hist.length) {
+    const names = ["You", `Stockfish (${eloText()})`];
+    store.set("last", { names: G.game === "w" ? names : names.reverse(), side: G.game, result: resultOf(), moves: G.hist });
+  }
   const l = byId[G.line];
   if (!G.playOn && l && follows(l) && G.hist.length === l.moves.length && !G.counted) {
     G.counted = true;
@@ -304,7 +362,8 @@ const tone = g => rated(g).toLowerCase();
 const icon = g => `<i class="icon" data-tone="${tone(g)}" aria-hidden="true">${RATINGS[rated(g)].icon}</i>`;
 const tag = g => `<span class="tag" data-tone="${tone(g)}">${icon(g)}${rated(g)}</span>`;
 const BOOKICON = `<svg viewBox="0 0 20 20" width="65%"><path fill="currentColor" d="M9 5C7 3.500 4 3.300 1 4v12c3-.7 6-.5 8 1zM11 5c2-1.500 5-1.700 8-1v12c-3-.7-6-.5-8 1z"/></svg>`;
-const BOOK = `<span class="tag" data-tone="book"><i class="icon" aria-hidden="true">${BOOKICON}</i>Book</span>`;
+const BOOKICONTAG = `<i class="icon" data-tone="book" aria-hidden="true">${BOOKICON}</i>`;
+const BOOK = `<span class="tag" data-tone="book">${BOOKICONTAG}Book</span>`;
 const FIGURE = { K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞" };
 const fig = san => esc(san).replace(/^[KQRBN]|(?<==)[QRBN]/, p => FIGURE[p] + "\ufe0e");
 const bar = v => {
@@ -320,10 +379,12 @@ function showElo() { $("elotext").textContent = eloText(); $("elo").setAttribute
 function status() {
   const l = byId[G.line], secret = G.surprise && phase !== "done";
   const at = G.hist.findLast(h => h.o)?.o;
-  $("linename").textContent = G.quiz ? (G.quiz.full ? `Full line: ${l.name}` : `Quiz ${G.quiz.n} of ${G.quiz.total}: ${OPENINGS[opening()].name}`) : G.game ? `Stockfish (${eloText()})${at ? ": " + at : ""}` : G.playOn ? `Playing Stockfish (${eloText()})` : secret ? "Surprise line" : `${l.group}: ${l.name}`;
+  $("linename").textContent = G.review ? G.hist.length ? `${G.review.white} vs ${G.review.black}` : "Game review" : G.quiz ? (G.quiz.full ? `Full line: ${l.name}` : `Quiz ${G.quiz.n} of ${G.quiz.total}: ${OPENINGS[opening()].name}`) : G.game ? `Stockfish (${eloText()})${at ? ": " + at : ""}` : G.playOn ? `Playing Stockfish (${eloText()})` : secret ? "Surprise line" : `${l.group}: ${l.name}`;
   $("status").textContent = {
     boot: "Loading Stockfish…", theirs: "Your opponent is moving…", rating: `Ranking your move… depth ${depthNow}`,
     you: `Your move as ${me() === "w" ? "White" : "Black"}. ${depthNow ? `Engine at depth ${depthNow}.` : "Engine is warming up."}`,
+    review: G.hist.length ? `${at ?? "Game review"}${G.review?.result ? `, ${G.review.result}` : ""}` : "Paste a PGN or pick your last game.",
+    reviewing: `Reviewing move ${Math.min((view ?? 0) + 1, G.hist.length)} of ${G.hist.length}…`,
     answered: `${G.quiz?.result === "right" ? "Correct!" : `${G.quiz?.result === "wrong" ? "Not quite. " : ""}The book plays ${fig(G.quiz?.answer?.san ?? "")}.`} Score: ${G.quiz?.right} of ${G.quiz?.n}.`,
     choose: G.hist.at(-1)?.v?.book ? "A book move, but not in this line." : "That's not the book move.", done: G.quiz ? `Quiz finished: ${G.quiz.right} of ${G.quiz.total}.` : endText(), error: $("status").textContent,
   }[phase];
@@ -350,12 +411,19 @@ function draw(slide) {
   if (e) { const m = new Chess(chess.fen()).move(e.san); arrows.splice(0, arrows.length, ...arrows.filter(a => a.from !== m.from || a.to !== m.to), m); }
   board.orient(me());
   $("eval").classList.toggle("white", me() === "w");
-  const near = v && !busy && mineAt >= plies - 2 && shown.get(mine.to)?.color === me();
+  const rv = G.review, seen = rv && plies ? v : null;
+  if (seen?.best && phase === "review" && !isBook && seen.grade !== "Excellent") arrows.push(seen.best);
+  const near = v && !busy && (rv ? true : mineAt >= plies - 2 && shown.get(mine.to)?.color === me());
   board.render(shown, { last, arrows, slide, badge: near && { sq: mine.to, text: isBook ? BOOKICON : RATINGS[rated(v.grade)].icon, tone: isBook ? "book" : tone(v.grade) } });
   status();
-  if (!hist.length) bar(me() === "w" ? 30 : -30); else if (v && !isBook) bar(v.value);
+  if (rv && last && last.e !== undefined) bar(me() === "w" ? last.e : -last.e);
+  else if (!hist.length) bar(me() === "w" ? 30 : -30); else if (v && !isBook) bar(v.value);
 
-  $("verdict").innerHTML = ended ? `<p class="big">${q.right} of ${q.total}</p><p>${q.right === q.total ? "A perfect score!" : q.right >= .8 * q.total ? "Strong. Almost there." : q.right >= .5 * q.total ? "A solid start. Practice the ones you missed." : "Plenty to learn here. Practice, then try again."}</p>`
+  $("verdict").innerHTML = rv ? !G.hist.length ? `<p class="big">Game review</p><p>Every move by both players gets a rating, with accuracy scores and the best moves you missed.</p>`
+      : phase === "reviewing" ? `<p class="big">Reviewing…</p><progress max="${G.hist.length}" value="${view ?? 0}"></progress>`
+      : !seen ? `<p class="big">Game review</p><p>Step through with the arrows, or tap the graph.</p>`
+      : `<p class="big">${isBook ? BOOK : tag(seen.grade)}</p><p><strong>${moveNo(mineAt)}${fig(mine.san)}</strong> is ${isBook ? "a book move" : RATINGS[seen.grade].about}.${seen.loss >= 10 && !isBook ? ` It gave up ${(seen.loss / 100).toFixed(2)} pawns.` : ""}</p>`
+    : ended ? `<p class="big">${q.right} of ${q.total}</p><p>${q.right === q.total ? "A perfect score!" : q.right >= .8 * q.total ? "Strong. Almost there." : q.right >= .5 * q.total ? "A solid start. Practice the ones you missed." : "Plenty to learn here. Practice, then try again."}</p>`
     : told ? `<p class="big">${{ right: "Correct!", wrong: "Not quite", shown: "The answer" }[q.result]}${q.result === "right" ? BOOK : q.result === "wrong" ? tag(v.grade) : ""}</p>${q.result === "wrong" ? `<p>You played <strong>${fig(mine.san)}</strong>, #${v.rank} of ${v.of} for Stockfish.</p>` : ""}`
     : q && phase === "you" ? `<p class="big">What's the book move?</p><p>You're ${me() === "w" ? "White" : "Black"} in the ${esc(OPENINGS[opening()].name)}${q.full ? `: <strong>${esc(byId[G.line].name)}</strong>. Play the whole line from memory` : ""}. You get one try${q.full ? " per move" : ""}.</p>`
     : over ? `<p class="big">${endText()}</p><p>Look back through the moves to see how each one was rated.</p>`
@@ -366,7 +434,8 @@ function draw(slide) {
     : `<p class="big">Your move</p><p>${G.game ? "Play any move. Book moves are named, and Stockfish ranks and rates the rest." : "Find the book move. Leave the book and Stockfish ranks and rates your move."}</p>`;
 
   let coach = "";
-  if (ended) coach = (q.full && q.slips.length ? `<strong>Moves you missed:</strong> ${q.slips.map(esc).join(", ")}.<br>` : "") + (q.missed.length ? `<strong>${q.full ? "Practice this line" : "Lines to practice"}:</strong><span class="missed">${q.missed.map(id => `<button data-line="${id}">${esc(byId[id].name)}</button>`).join("")}</span>` : "Nothing missed.");
+  if (rv) coach = !seen || phase !== "review" ? "" : isBook ? `${esc(seen.name)}.` : seen.best && seen.grade !== "Excellent" ? `<span class="prefers">${icon("Best")} Best was <strong>${fig(seen.best.san)}</strong></span>` : "";
+  else if (ended) coach = (q.full && q.slips.length ? `<strong>Moves you missed:</strong> ${q.slips.map(esc).join(", ")}.<br>` : "") + (q.missed.length ? `<strong>${q.full ? "Practice this line" : "Lines to practice"}:</strong><span class="missed">${q.missed.map(id => `<button data-line="${id}">${esc(byId[id].name)}</button>`).join("")}</span>` : "Nothing missed.");
   else if (told) coach = `<strong>${fig(q.answer.san)}.</strong> ${esc(q.answer.note ?? "")}${cite(q.answer.src)}`;
   else if (q && phase === "you") coach = q.n > 1 ? `Score so far: ${q.right} of ${q.n - 1}.` : "Good luck!";
   else if (q && phase === "choose") coach = `That's a book move, but not the one ${q.full ? "this line plays" : "taught here"}. It doesn't count against you, so try again.`;
@@ -378,31 +447,35 @@ function draw(slide) {
     else if (v.wanted?.length) coach = `<strong>The book plays ${v.wanted.map(fig).join(" or ")}.</strong> ` + (v.rank <= 3 ? "Yours is a sound move too, just not the one from the videos." : "");
     else coach = "No book move here. This one is all you.";
   }
-  if (!ended && !busy && isBook && v.better && !(q && phase === "you")) coach += `<br><span class="prefers">${icon("Best")} Stockfish prefers <strong>${fig(v.better.san)}</strong> by ${(v.better.by / 100).toFixed(2)} pawns.</span>`;
-  $("coach").innerHTML = coach || (G.game ? "A full game from move one. Set Stockfish's strength with the Elo slider." : OPENINGS[opening()].tip);
+  if (!rv && !ended && !busy && isBook && v.better && !(q && phase === "you")) coach += `<br><span class="prefers">${icon("Best")} Stockfish prefers <strong>${fig(v.better.san)}</strong> by ${(v.better.by / 100).toFixed(2)} pawns.</span>`;
+  $("coach").innerHTML = coach || (rv ? "" : G.game ? "A full game from move one. Set Stockfish's strength with the Elo slider." : OPENINGS[opening()].tip);
   $("newgame").hidden = !G.game; $("newquiz").hidden = !q;
-  if (q) for (const b of $("newquiz").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.of ? b.dataset.of === q.of : !!b.dataset.full === !!q.full); $("arrowbox").hidden = !!G.game || !!q;
+  if (q) for (const b of $("newquiz").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.of ? b.dataset.of === q.of : !!b.dataset.full === !!q.full); $("arrowbox").hidden = !!G.game || !!q || !!rv;
+  $("enginecard").hidden = $("elocard").hidden = !!rv; $("import").hidden = !rv || G.hist.length > 0; $("lastgame").hidden = !store.get("last", null);
+  $("report").hidden = !rv?.acc; if (rv?.acc) report(plies);
 
-  const all = v && !isBook && !busy ? v.top : [], top = showAll ? all : all.filter(m => m.rank <= 5 || m.rank === v.rank);
+  const all = v && !isBook && !busy ? v.top ?? [] : [], top = showAll ? all : all.filter(m => m.rank <= 5 || m.rank === v.rank);
   $("enginehead").innerHTML = `<i><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></i><div><strong>Stockfish</strong><small>${all.length ? `Depth ${v.depth}. Plus is good for you.` : "Scores appear when you leave the book."}</small></div>${all.length ? `<b>${formatScore(all[0])}</b>` : ""}`;
   $("top").innerHTML = top.map(m => `<li${m.rank === v.rank ? ' class="mine"' : ""}><span class="chip${m.value < 0 ? " neg" : ""}">${formatScore(m).replace("Mate in ", "M").replace("Mated in ", "−M")}</span><small>${m.book ? "" : "#" + m.rank}</small><span class="san">${fig(m.san)}</span>${m.book ? BOOK : m.grade ? tag(m.grade) : "<span></span>"}<em>${m.rank === v.rank ? "yours" : ""}</em></li>`).join("");
   $("more").hidden = all.length <= 6;
   $("more").textContent = showAll ? "Show fewer" : `Show all ${all.length} moves`;
 
   const btn = (act, text, main) => `<button data-act="${act}"${main ? ' class="main"' : ""}>${text}</button>`;
-  $("actions").innerHTML = !live ? btn("live", "Back to the game", 1)
+  $("actions").innerHTML = rv ? !G.hist.length ? "" : phase === "reviewing" ? btn("newreview", "Cancel")
+      : (nextSlip() === null ? "" : btn("slip", plies ? "Next mistake" : "First mistake", 1)) + btn("flip", "Flip board") + btn("newreview", "Review another")
+    : !live ? btn("live", "Back to the game", 1)
     : phase === "choose" ? btn("retry", "Try again", 1) + (q ? "" : btn("playon", "Play on from here"))
     : ended ? btn("requiz", "New quiz", 1)
     : told ? btn("ask", q.n === q.total ? "See your score" : q.full ? "Keep going" : "Next question", 1)
     : q ? btn("reveal", "Show the answer")
-    : over ? btn("again", "New game", 1)
+    : over ? (G.hist.length ? btn("review", "Game review", 1) : "") + btn("again", "New game")
     : G.game ? btn("hint", "Hint") + btn("undo", "Take back") + btn("resign", "Resign")
     : phase === "done" ? btn("next", "Next line", 1) + btn("repeat", "Repeat this line") + (chess.isGameOver() ? "" : btn("playon", "Play it out"))
     : btn("hint", "Show me the move") + btn("undo", "Take back") + btn("repeat", "Restart");
   $("actions").querySelector('[data-act="undo"]')?.toggleAttribute("disabled", !G.hist.some(h => h.v) || phase !== "you");
   $("actions").querySelector('[data-act="hint"]')?.toggleAttribute("disabled", phase !== "you" || hinted);
 
-  const mark = h => !h.v ? "" : h.v.book ? ' data-tone="book" title="Book"' : ` data-tone="${tone(h.v.grade)}" title="${rated(h.v.grade)}, #${h.v.rank} of ${h.v.of}"`;
+  const mark = h => !h.v ? "" : h.v.book ? ' data-tone="book" title="Book"' : ` data-tone="${tone(h.v.grade)}" title="${rated(h.v.grade)}${h.v.rank ? `, #${h.v.rank} of ${h.v.of}` : ""}"`;
   const sign = h => !h.v || h.v.book ? "" : RATINGS[rated(h.v.grade)].icon.match(/^[!?×□]+$/)?.[0] ?? "";
   $("sheet").innerHTML = G.hist.map((h, i) => `${i % 2 ? "" : `<span>${i / 2 + 1}.</span>`}<button data-ply="${i + 1}"${mark(h)}${i + 1 === plies ? ' aria-current="true"' : ""}>${fig(h.san)}${sign(h)}</button>`).join("") || "<span>No moves yet.</span>";
   if (live) $("sheet").scrollTop = 1e6;
@@ -414,11 +487,35 @@ function draw(slide) {
     .map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("");
   const level = (t, about, n) => `<li>${t}<span>${about[0].toUpperCase() + about.slice(1)}</span><b>${n ?? 0}</b></li>`;
   $("levels").innerHTML = level(BOOK, "a move from the videos, not ranked", stats.levels?.Book) + Object.entries(RATINGS).map(([k, x]) => level(tag(k), x.about, stats.levels?.[k])).join("");
-  $("openings").innerHTML = [...Object.entries(OPENINGS), ["quiz", { name: "Quiz" }], ["game", { name: "Play" }]].map(([k, o]) => `<button data-opening="${k}"${k === tab() ? ' aria-current="true"' : ""}>${o.name.replace(" System", "<span> System</span>")}</button>`).join("");
-  $("lines").innerHTML = G.game ? "<p>You're in a regular game. Pick an opening at the top to practice its lines.</p>" : [...new Set(linesOf(opening()).map(l => l.group))].map(g => `<section><h3>${g}</h3>${linesOf(opening()).filter(l => l.group === g).map(l => {
+  $("openings").innerHTML = [...Object.entries(OPENINGS), ["quiz", { name: "Quiz" }], ["game", { name: "Play" }], ["review", { name: "Review" }]].map(([k, o]) => `<button data-opening="${k}"${k === tab() ? ' aria-current="true"' : ""}>${o.name.replace(" System", "<span> System</span>")}</button>`).join("");
+  $("lines").innerHTML = G.game || rv ? "<p>Pick an opening at the top to practice its lines.</p>" : [...new Set(linesOf(opening()).map(l => l.group))].map(g => `<section><h3>${g}</h3>${linesOf(opening()).filter(l => l.group === g).map(l => {
     const p = progress[l.id], c = p?.clean ?? 0;
     return `<button data-line="${l.id}"${!G.surprise && l.id === G.line ? ' aria-current="true"' : ""}><span>${esc(l.name)}</span><small>${c >= 3 ? "Learned" : p ? `${c} of 3 clean` : "New"}</small></button>`;
   }).join("")}</section>`).join("");
+}
+
+// The next slip by the side at the bottom of the board, as a number of half-moves, or null.
+const nextSlip = () => {
+  const at = view ?? G.hist.length, k = me() === "w" ? 0 : 1, i = G.hist.findIndex((h, i) => i >= at && i % 2 === k && !h.v?.book && SLIPS.includes(h.v?.grade));
+  return i < 0 ? null : i + 1;
+};
+function report(plies) {
+  const { white, black, acc, est, elo } = G.review, n = G.hist.length, y = e => 100 - 100 / (1 + Math.exp(-0.00368208 * Math.max(-1500, Math.min(1500, e))));
+  const line = G.hist.map((h, i) => `${i + 1},${y(h.e).toFixed(1)}`).join(" "), side = k => G.hist.filter((_, i) => i % 2 === k);
+  const count = (k, g) => side(k).filter(h => (h.v.book ? "Book" : h.v.grade) === g).length;
+  const dots = G.hist.map((h, i) => h.v.book || !["Brilliant", "Great", "Miss", "Mistake", "Blunder"].includes(h.v.grade) ? "" : `<i data-tone="${tone(h.v.grade)}" style="left:${100 * (i + 1) / n}%;top:${y(h.e)}%"></i>`).join("");
+  const score = h => Math.abs(h.e) > 9e4 ? h.e > 0 ? "+M" : "−M" : (h.e <= -5 ? "−" : h.e >= 5 ? "+" : "") + (Math.abs(h.e) / 100).toFixed(1);
+  const row = (h, p) => {
+    const g = h.v.book ? "Book" : rated(h.v.grade);
+    return `<button data-ply="${p}" data-tone="${h.v.book ? "book" : tone(g)}"${p === plies ? ' aria-current="true"' : ""} title="${g}" aria-label="${esc(h.san)}, ${g}">${h.v.book ? BOOKICONTAG : icon(g)}<span>${fig(h.san)}</span><small>${score(h)}</small></button>`;
+  };
+  $("report").innerHTML = `<div class="graph" id="graph" role="img" aria-label="Who was winning after each move. White is ahead when the light area is tall."><svg viewBox="0 0 ${n} 100" preserveAspectRatio="none"><polygon points="0,100 0,${y(20).toFixed(1)} ${line} ${n},100"/></svg><s></s>${dots}<b style="left:${100 * plies / n}%"></b></div>
+    <table class="breakdown"><thead><tr><th scope="col">Players</th><th scope="col">${esc(white)}</th><td></td><th scope="col">${esc(black)}</th></tr></thead><tbody>
+    <tr class="acc"><th scope="row">Accuracy</th><td><b class="w">${acc.w ?? "–"}</b></td><td></td><td><b class="b">${acc.b ?? "–"}</b></td></tr>
+    ${["Brilliant", "Great", "Best", "Excellent", "Good", "Tricky", "Book", "Forced", "Inaccuracy", "Mistake", "Miss", "Blunder"].map(g => `<tr class="count" data-tone="${g === "Book" ? "book" : tone(g)}"><th scope="row">${g}</th><td>${count(0, g)}</td><td>${g === "Book" ? BOOKICONTAG : icon(g)}</td><td>${count(1, g)}</td></tr>`).join("")}
+    <tr class="acc rating"><th scope="row">Game Rating<small>Elo estimate</small></th>${["w", "b"].map(k => `<td><b class="${k}">${est?.[k] ?? "–"}</b>${elo?.[k] ? `<small>rated ${elo[k]}</small>` : ""}</td>`).join("<td></td>")}</tr></tbody></table>
+    <p>Accuracy uses Lichess's formula, so it won't match chess.com's exactly. Game Rating is a rough guess from this one game${elo?.w || elo?.b ? ", averaged with the player's real rating" : ""}, and needs at least 10 moves out of book.</p>
+    <h3>Move by move</h3><table class="moves"><thead><tr><th></th><th>${esc(white)}</th><th>${esc(black)}</th></tr></thead><tbody>${side(0).map((_, r) => `<tr><td>${r + 1}.</td>${[2 * r, 2 * r + 1].map(i => G.hist[i] ? `<td>${row(G.hist[i], i + 1)}</td>` : "<td></td>").join("")}</tr>`).join("")}</tbody></table>`;
 }
 
 function openTab(id) {
@@ -451,12 +548,17 @@ const acts = {
     const t = token; engine.hurry(3);
     analysis.then(a => { if (t === token && a && phase === "you") { hintMove = a.moves[0].uci; draw(); } }).catch(() => {});
   },
+  review: () => reviewPlayed(store.get("last", null)),
+  newreview: () => openReview({ side: me() }),
+  slip: () => go(nextSlip()),
+  // Flipping also tells us who you are, so your next PGN opens from your side.
+  flip() { G.review.side = me() === "w" ? "b" : "w"; store.set("name", me() === "w" ? G.review.white : G.review.black); save(); draw(); },
   again: () => startGame(side === "r" ? pick("wb") : side),
   resign() { twice($("actions").querySelector('[data-act="resign"]'), "Tap again to resign", () => { token++; G.resigned = true; finish(); }); }, undo: () => takeBack(false), retry: () => takeBack(true), playon: playOn,
   repeat: () => { const s = G.surprise && phase !== "done"; const id = G.line; start(id); G.surprise = s; draw(); }, next: () => start(null), live: () => go(Infinity),
 };
 $("actions").addEventListener("click", e => acts[e.target.closest("button")?.dataset.act]?.());
-$("surprise").addEventListener("click", () => { openTab("practice"); start(null, G.game ? "caro" : opening()); });
+$("surprise").addEventListener("click", () => { openTab("practice"); start(null, G.game || G.review ? "caro" : opening()); });
 // Buttons that throw something away ask for a second tap.
 let armed = null;
 function twice(b, text, act) {
@@ -464,6 +566,16 @@ function twice(b, text, act) {
   b.dataset.was = b.textContent; b.textContent = text; armed = b;
   setTimeout(() => { if (armed === b) { armed = null; b.textContent = b.dataset.was; } }, 4000);
 }
+$("import").addEventListener("submit", e => { e.preventDefault(); importPgn($("pgn").value); });
+$("pgn").addEventListener("input", () => { $("pgnerror").textContent = ""; });
+$("pgnfile").addEventListener("change", async e => { const f = e.target.files[0]; e.target.value = ""; if (f) importPgn($("pgn").value = await f.text()); });
+$("lastgame").addEventListener("click", () => acts.review());
+$("report").addEventListener("click", e => {
+  const p = e.target.closest("[data-ply]")?.dataset.ply;
+  if (p) { go(+p); $("board").scrollIntoView({ block: "nearest" }); return; }
+  const g = e.target.closest("#graph"), r = g?.getBoundingClientRect();
+  if (r) go(Math.round((e.clientX - r.left) / r.width * G.hist.length));
+});
 $("newquiz").addEventListener("click", e => {
   const b = e.target.closest("button"), q = G.quiz;
   if (!b) return;
@@ -494,7 +606,7 @@ if (store.get("elo", null) === "0") store.set("elo", $("elo").max);   // older s
 $("openings").addEventListener("click", e => {
   const o = e.target.closest("[data-opening]")?.dataset.opening;
   if (!o || o === tab()) return;
-  if (o === "quiz") startQuiz("all"); else if (o !== "game") start(null, o); else if (!resume(store.get("play", null) ?? {})) acts.again();
+  if (o === "quiz") startQuiz("all"); else if (o === "review") openReview(); else if (o !== "game") start(null, o); else if (!resume(store.get("play", null) ?? {})) acts.again();
   openTab("practice");
 });
 for (const id of ["elo", "depth", "showbook", "arrows"]) {

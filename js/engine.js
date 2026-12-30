@@ -28,12 +28,15 @@ export class Engine {
   }
   send(s) { this.worker.postMessage(s); }
   stop() { this.send("stop"); this.stopping = true; this.quiet = 0; }
+  // Forget earlier searches before the next one, so the same work gives the same scores.
+  forget() { this.fresh = true; }
   // Someone is waiting: settle for the depth reached after this many more seconds.
   hurry(seconds) { this.left = seconds; }
 
   // Cancels whatever is running, then runs `cmds`. Resolves with the "bestmove" line, or null if superseded.
   run(cmds, onLine = () => {}) {
     const id = ++this.job;
+    if (this.fresh) { this.fresh = false; cmds = ["ucinewgame", ...cmds]; }
     this.left = Infinity;
     if (this.busy) this.stop();
     return this.queue = this.queue.catch(() => {}).then(async () => {

@@ -24,7 +24,7 @@ export const RATINGS = {
 const WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 
 // Chance of winning (0-100) for a centipawn score, using Lichess's published curve.
-const winChance = v => 100 / (1 + Math.exp(-0.00368208 * Math.max(-1000, Math.min(1000, v))));
+export const winChance = v => 100 / (1 + Math.exp(-0.00368208 * Math.max(-1000, Math.min(1000, v))));
 
 // Most material the side to move can win by starting captures on one square.
 function exchange(chess, square) {

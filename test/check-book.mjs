@@ -4,6 +4,7 @@ import { Chess } from "../vendor/chess.js";
 import { LINES, OPENINGS, SOURCES, buildBook, positionKey } from "../js/book.js";
 import { canBeTricky, judge, oneGoodReply, setsTrap } from "../js/rating.js";
 import { lookup } from "../js/openings.js";
+import { accuracy, eloEstimate, readPgn } from "../js/review.js";
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 let bad = 0; const fail = m => { bad++; console.error("FAIL", m); };
@@ -25,6 +26,14 @@ console.log(`${LINES.length} lines, ${todo.size} distinct decisions, ${bad} prob
 const after = (...moves) => { const g = new Chess(); moves.forEach(m => g.move(m)); return lookup(positionKey(g.fen()))?.name; };
 for (const [moves, want] of [["e4 c6", "Caro-Kann Defense"], ["d4 d5 Bf4", "Queen's Pawn Game: Accelerated London System"], ["d4 Nf6 c4 g6 Nc3 Bg7 e4", "King's Indian Defense: Normal Variation"], ["f3 e5 g4", undefined], ["e4 e5 Ke2 Ke7 Ke3", undefined]])
   if (after(...moves.split(" ")) !== want) fail(`opening after ${moves}: got ${after(...moves.split(" "))}, wanted ${want}`);
+// Reading PGNs, and accuracy.
+const pgn = readPgn(Chess, `[Event "Live Chess"]\n[White "a<b"]\n[Black "?"]\n[Result "1-0"]\n\n1. e4 {[%clk 0:09:58]} 1... c6 $1 (1... e5 2. Nf3) 2. d4 d5 1-0\n\n[Event "Second"]\n\n1. c4 *`);
+if (pgn.moves.map(m => m.san).join(" ") !== "e4 c6 d4 d5" || pgn.white !== "a<b" || pgn.black !== "Black" || pgn.result !== "1-0" || pgn.more !== 1) fail(`PGN read as ${JSON.stringify(pgn)}`);
+if (readPgn(Chess, "1. e4 e5 2. Nf3").moves.length !== 3) fail("bare moves");
+for (const x of ["", "hello", "1. e4 e4", '[FEN "8/8/8/4k3/8/4K3/4P3/8 w - - 0 1"]\n\n1. Kd3 *']) { try { readPgn(Chess, x); fail(`accepted bad PGN: ${x}`); } catch (e) { if (!/PGN|custom/.test(e.message)) fail(e.message); } }
+if (accuracy([0, 0]) !== 100 || !(accuracy([0, 40]) < accuracy([0, 10])) || accuracy([]) !== null) fail("accuracy");
+const cps = n => Array(12).fill(n);
+if (!(eloEstimate(cps(20)) > eloEstimate(cps(90))) || eloEstimate([1, 2]) !== null || Math.abs(eloEstimate(cps(20), 1200) - 1850) > 100) fail("elo estimate");
 // Rating rules, on hand-made scores.
 const rate = (fen, scores, uci, lastTo) => judge({ depth: 1, moves: scores.map(([uci, value]) => ({ uci, value, mate: null })) }, uci, fen, lastTo).grade;
 const expect = (what, got, want) => got === want || fail(`${what}: got ${got}, wanted ${want}`);
